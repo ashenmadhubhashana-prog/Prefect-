@@ -1,0 +1,425 @@
+{
+  "entities": {
+    "SystemConfig": {
+      "title": "SystemConfig",
+      "description": "Global platform configuration enforcing MAX_GUILDS = 30 server-side.",
+      "type": "object",
+      "properties": {
+        "maxGuilds": { "type": "integer", "description": "Hard platform limit (30)." },
+        "activeGuildCount": { "type": "integer", "description": "Current count of approved active guilds (0..30)." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["maxGuilds", "activeGuildCount", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user identity profile and UI preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "language": { "type": "string", "enum": ["EN", "SI"] },
+        "activeGuildId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "language", "createdAt", "updatedAt"]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "Authoritative per-user guild membership and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "guildId": { "type": "string" },
+        "guildNameEn": { "type": "string" },
+        "guildNameSi": { "type": "string" },
+        "role": { "type": "string", "enum": ["SCHOOL_ADMIN", "TEACHER", "HEAD_PREFECT", "DEPUTY_HEAD_PREFECT", "PREFECT", "GUILD_ADMIN", "TEACHER_IN_CHARGE", "SENIOR_PREFECT", "MEMBER"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "PENDING", "SUSPENDED"] },
+        "memberId": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["guildId", "guildNameEn", "guildNameSi", "role", "status", "updatedAt"]
+    },
+    "Guild": {
+      "title": "Guild",
+      "description": "Registered school prefect guild tenant partitioned by guildId.",
+      "type": "object",
+      "properties": {
+        "nameEn": { "type": "string" },
+        "nameSi": { "type": "string" },
+        "registrationNumber": { "type": "string" },
+        "descriptionEn": { "type": "string" },
+        "descriptionSi": { "type": "string" },
+        "adminUid": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "joinCode": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "SUSPENDED", "REJECTED"] },
+        "morningCutoffHour": { "type": "integer" },
+        "morningCutoffMinute": { "type": "integer" },
+        "crestPreset": { "type": "string" },
+        "bannerPreset": { "type": "string" },
+        "primaryHex": { "type": "string" },
+        "accentHex": { "type": "string" },
+        "approvalMode": { "type": "string", "enum": ["ADMIN_ONLY", "OFFICER_OR_ADMIN"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameEn", "nameSi", "registrationNumber", "adminUid", "adminEmail", "joinCode", "status", "morningCutoffHour", "morningCutoffMinute", "createdAt", "updatedAt"]
+    },
+    "JoinCodeIndex": {
+      "title": "JoinCodeIndex",
+      "description": "Fast lookup index mapping JOIN-XXXXXX to guildId.",
+      "type": "object",
+      "properties": {
+        "guildId": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "SUSPENDED", "REJECTED"] },
+        "nameEn": { "type": "string" },
+        "nameSi": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["guildId", "status", "nameEn", "nameSi", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Prefect directory entry with opaque QR token and expiry/revocation state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "admissionNo": { "type": "string" },
+        "fullNameEn": { "type": "string" },
+        "fullNameSi": { "type": "string" },
+        "grade": { "type": "string" },
+        "className": { "type": "string" },
+        "role": { "type": "string", "enum": ["SCHOOL_ADMIN", "TEACHER", "HEAD_PREFECT", "DEPUTY_HEAD_PREFECT", "PREFECT", "GUILD_ADMIN", "TEACHER_IN_CHARGE", "SENIOR_PREFECT", "MEMBER"] },
+        "houseId": { "type": "string" },
+        "houseName": { "type": "string" },
+        "notes": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE", "SUSPENDED"] },
+        "qrToken": { "type": "string" },
+        "qrTokenExpiryMs": { "type": "integer" },
+        "qrRevoked": { "type": "boolean" },
+        "points": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["admissionNo", "fullNameEn", "fullNameSi", "grade", "role", "houseId", "houseName", "status", "qrToken", "qrTokenExpiryMs", "qrRevoked", "points", "createdAt", "updatedAt"]
+    },
+    "JoinApplication": {
+      "title": "JoinApplication",
+      "description": "Member join application submitted with admission details and house preference.",
+      "type": "object",
+      "properties": {
+        "applicantUid": { "type": "string" },
+        "applicantEmail": { "type": "string" },
+        "admissionNo": { "type": "string" },
+        "fullNameEn": { "type": "string" },
+        "fullNameSi": { "type": "string" },
+        "grade": { "type": "string" },
+        "className": { "type": "string" },
+        "requestedRole": { "type": "string" },
+        "houseId": { "type": "string" },
+        "houseName": { "type": "string" },
+        "notes": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "reviewedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["applicantUid", "applicantEmail", "admissionNo", "fullNameEn", "grade", "requestedRole", "status", "createdAt", "updatedAt"]
+    },
+    "House": {
+      "title": "House",
+      "description": "School house with live audited points total.",
+      "type": "object",
+      "properties": {
+        "nameEn": { "type": "string" },
+        "nameSi": { "type": "string" },
+        "colorHex": { "type": "string" },
+        "captainName": { "type": "string" },
+        "points": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameEn", "nameSi", "colorHex", "points", "createdAt", "updatedAt"]
+    },
+    "PointLog": {
+      "title": "PointLog",
+      "description": "Immutable audited house/member points ledger entry.",
+      "type": "object",
+      "properties": {
+        "houseId": { "type": "string" },
+        "houseName": { "type": "string" },
+        "memberId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "delta": { "type": "integer" },
+        "reason": { "type": "string" },
+        "awardedByUid": { "type": "string" },
+        "awardedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["houseId", "houseName", "delta", "reason", "awardedByUid", "createdAt"]
+    },
+    "Duty": {
+      "title": "Duty",
+      "description": "Duty roster or special duty session with assigned prefects.",
+      "type": "object",
+      "properties": {
+        "titleEn": { "type": "string" },
+        "titleSi": { "type": "string" },
+        "location": { "type": "string" },
+        "dutyDate": { "type": "string" },
+        "startTime": { "type": "string" },
+        "endTime": { "type": "string" },
+        "dutyType": { "type": "string", "enum": ["MORNING", "SPECIAL"] },
+        "assignedMemberIds": { "type": "array" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleEn", "titleSi", "location", "dutyDate", "startTime", "endTime", "dutyType", "assignedMemberIds", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Morning attendance or special duty check-in/out record with deterministic duplicate prevention.",
+      "type": "object",
+      "properties": {
+        "recordType": { "type": "string", "enum": ["MORNING", "SPECIAL_DUTY"] },
+        "dateKey": { "type": "string" },
+        "memberId": { "type": "string" },
+        "admissionNo": { "type": "string" },
+        "memberName": { "type": "string" },
+        "grade": { "type": "string" },
+        "houseId": { "type": "string" },
+        "houseName": { "type": "string" },
+        "dutyId": { "type": "string" },
+        "dutyTitle": { "type": "string" },
+        "status": { "type": "string", "enum": ["PRESENT", "LATE", "CHECKED_IN", "COMPLETED"] },
+        "source": { "type": "string", "enum": ["QR", "MANUAL", "OFFLINE_SYNC"] },
+        "checkInAtMs": { "type": "integer" },
+        "checkOutAtMs": { "type": "integer" },
+        "durationMinutes": { "type": "integer" },
+        "offlineClientId": { "type": "string" },
+        "recordedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recordType", "dateKey", "memberId", "admissionNo", "memberName", "status", "source", "checkInAtMs", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "LateEntry": {
+      "title": "LateEntry",
+      "description": "Confidential late arrival register entry.",
+      "type": "object",
+      "properties": {
+        "memberId": { "type": "string" },
+        "admissionNo": { "type": "string" },
+        "memberName": { "type": "string" },
+        "grade": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "arrivalTimeText": { "type": "string" },
+        "minutesLate": { "type": "integer" },
+        "reasonCategory": { "type": "string" },
+        "confidentialNote": { "type": "string" },
+        "recordedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberId", "admissionNo", "memberName", "dateKey", "arrivalTimeText", "minutesLate", "reasonCategory", "recordedByUid", "createdAt"]
+    },
+    "SafeguardingReferral": {
+      "title": "SafeguardingReferral",
+      "description": "Non-punitive student wellbeing and safeguarding support referral.",
+      "type": "object",
+      "properties": {
+        "subjectRef": { "type": "string" },
+        "grade": { "type": "string" },
+        "category": { "type": "string", "enum": ["WELLBEING", "ABSENCE_SUPPORT", "PEER_CONCERN", "FAMILY_ASSISTANCE", "ACADEMIC_STRESS", "OTHER"] },
+        "urgency": { "type": "string", "enum": ["ROUTINE", "PRIORITY", "IMMEDIATE"] },
+        "supportNeeded": { "type": "string" },
+        "nonPunitiveNote": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_REVIEW", "SUPPORT_ACTIVE", "CLOSED"] },
+        "referredByUid": { "type": "string" },
+        "assignedToName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subjectRef", "grade", "category", "urgency", "supportNeeded", "status", "referredByUid", "createdAt", "updatedAt"]
+    },
+    "Notice": {
+      "title": "Notice",
+      "description": "Bilingual school guild notice or announcement.",
+      "type": "object",
+      "properties": {
+        "titleEn": { "type": "string" },
+        "titleSi": { "type": "string" },
+        "bodyEn": { "type": "string" },
+        "bodySi": { "type": "string" },
+        "priority": { "type": "string", "enum": ["NORMAL", "IMPORTANT", "URGENT"] },
+        "pinned": { "type": "boolean" },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleEn", "titleSi", "bodyEn", "bodySi", "priority", "pinned", "authorUid", "authorName", "createdAt", "updatedAt"]
+    },
+    "GuildDocument": {
+      "title": "GuildDocument",
+      "description": "Official guild document metadata and charter reference.",
+      "type": "object",
+      "properties": {
+        "titleEn": { "type": "string" },
+        "titleSi": { "type": "string" },
+        "category": { "type": "string", "enum": ["CHARTER", "POLICY", "ROSTER", "SAFEGUARDING", "CIRCULAR"] },
+        "version": { "type": "string" },
+        "summary": { "type": "string" },
+        "externalUrl": { "type": "string" },
+        "uploadedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleEn", "titleSi", "category", "version", "summary", "uploadedByUid", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only immutable audit log entry per guild.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "entityType": { "type": "string" },
+        "entityId": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "action", "entityType", "entityId", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/system_config/{configId}": {
+      "schema": { "$ref": "#/entities/SystemConfig" },
+      "description": "Global platform configuration and MAX_GUILDS=30 counter."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user profile and language preference."
+    },
+    "/users/{userId}/memberships/{guildId}": {
+      "schema": { "$ref": "#/entities/UserMembership" },
+      "description": "Authoritative per-user guild membership index."
+    },
+    "/join_codes/{code}": {
+      "schema": { "$ref": "#/entities/JoinCodeIndex" },
+      "description": "JOIN-XXXXXX lookup index."
+    },
+    "/guilds/{guildId}": {
+      "schema": { "$ref": "#/entities/Guild" },
+      "description": "School prefect guild tenant root document."
+    },
+    "/guilds/{guildId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Prefect directory and opaque QR credentials."
+    },
+    "/guilds/{guildId}/applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/JoinApplication" },
+      "description": "Member join applications."
+    },
+    "/guilds/{guildId}/houses/{houseId}": {
+      "schema": { "$ref": "#/entities/House" },
+      "description": "School houses and audited point totals."
+    },
+    "/guilds/{guildId}/point_logs/{logId}": {
+      "schema": { "$ref": "#/entities/PointLog" },
+      "description": "Immutable audited house points ledger."
+    },
+    "/guilds/{guildId}/duties/{dutyId}": {
+      "schema": { "$ref": "#/entities/Duty" },
+      "description": "Duty rosters and special duty events."
+    },
+    "/guilds/{guildId}/attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Morning attendance and special duty check-in/out logs."
+    },
+    "/guilds/{guildId}/late_register/{entryId}": {
+      "schema": { "$ref": "#/entities/LateEntry" },
+      "description": "Confidential late arrival register."
+    },
+    "/guilds/{guildId}/safeguarding/{referralId}": {
+      "schema": { "$ref": "#/entities/SafeguardingReferral" },
+      "description": "Confidential non-punitive safeguarding referrals."
+    },
+    "/guilds/{guildId}/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/Notice" },
+      "description": "Bilingual guild notices."
+    },
+    "/guilds/{guildId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/GuildDocument" },
+      "description": "Official guild document metadata."
+    },
+    "/guilds/{guildId}/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only immutable audit log."
+    },
+    "/pqr_schools/{schoolId}": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "schoolId": { "type": "string" },
+          "adminUid": { "type": "string" },
+          "adminEmail": { "type": "string" },
+          "nameSi": { "type": "string" },
+          "nameEn": { "type": "string" },
+          "logoBase64": { "type": "string" },
+          "primaryHex": { "type": "string" },
+          "accentHex": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "description": "PrefectQR admin-only school tenant configuration."
+    },
+    "/pqr_schools/{schoolId}/leaders/{leaderId}": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "schoolId": { "type": "string" },
+          "fullName": { "type": "string" },
+          "admissionNo": { "type": "string" },
+          "grade": { "type": "string" },
+          "className": { "type": "string" },
+          "position": { "type": "string", "enum": ["HEAD_PREFECT", "DEPUTY_HEAD_PREFECT", "SENIOR_PREFECT", "PREFECT", "JUNIOR_PREFECT", "ASSISTANT_PREFECT"] },
+          "house": { "type": "string" },
+          "phone": { "type": "string" },
+          "notes": { "type": "string" },
+          "photoBase64": { "type": "string" },
+          "qrToken": { "type": "string" },
+          "qrStatus": { "type": "string", "enum": ["ACTIVE", "REVOKED"] },
+          "status": { "type": "string", "enum": ["ACTIVE", "INACTIVE", "DELETED"] },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "description": "PrefectQR student leaders with opaque QR token and photo."
+    },
+    "/pqr_schools/{schoolId}/qr_tokens/{tokenId}": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "schoolId": { "type": "string" },
+          "leaderId": { "type": "string" },
+          "token": { "type": "string" },
+          "status": { "type": "string", "enum": ["ACTIVE", "REVOKED"] },
+          "issuedAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "description": "PrefectQR opaque random QR token registry."
+    },
+    "/pqr_schools/{schoolId}/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "PrefectQR append-only admin audit logs."
+    }
+  }
+}

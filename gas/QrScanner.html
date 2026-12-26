@@ -1,0 +1,133 @@
+<script>
+  /**
+   * UniGuild QR Scanner Module (QR ONLY — ZERO NFC)
+   * Uses native BarcodeDetector when available, with jsQR canvas fallback for all Android/iOS browsers.
+   */
+  const UniGuildScanner = {
+    stream: null,
+    rafId: null,
+    running: false,
+    lastToken: '',
+    lastScanAt: 0,
+    canvas: null,
+    ctx: null,
+    detector: null,
+
+    initDetector() {
+      if ('BarcodeDetector' in window && !this.detector) {
+        try {
+          this.detector = new BarcodeDetector({ formats: ['qr_code'] });
+        } catch (e) {
+          this.detector = null;
+        }
+      }
+      if (!this.canvas) {
+        this.canvas = document.createElement('canvas');
+        this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
+      }
+    },
+
+    async start(videoEl, onToken, onError) {
+      this.stop();
+      this.initDetector();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        onError('Camera access is not available in this browser. Use Manual Token entry below.');
+        return;
+      }
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false,
+        });
+        videoEl.srcObject = this.stream;
+        await videoEl.play();
+        this.running = true;
+        const loop = async () => {
+          if (!this.running) return;
+          if (videoEl.readyState >= 2) {
+            try {
+              let found = null;
+              if (this.detector) {
+                const codes = await this.detector.detect(videoEl);
+                if (codes && codes.length > 0 && codes[0].rawValue) {
+                  found = String(codes[0].rawValue).trim();
+                }
+              } else if (window.jsQR) {
+                this.canvas.width = videoEl.videoWidth || 320;
+                this.canvas.height = videoEl.videoHeight || 240;
+                this.ctx.drawImage(videoEl, 0, 0, this.canvas.width, this.canvas.height);
+                const img = this.ctx.getImageData(0, 0, this.canvas.width, this.canvas.height);
+                const res = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+                if (res && res.data) found = String(res.data).trim();
+              }
+              if (found) {
+                const now = Date.now();
+                if (found !== this.lastToken || (now - this.lastScanAt) > 2500) {
+                  this.lastToken = found;
+                  this.lastScanAt = now;
+                  onToken(found);
+                }
+              }
+            } catch (err) {
+              // Ignore transient frame decode errors
+            }
+          }
+          this.rafId = requestAnimationFrame(loop);
+        };
+        this.rafId = requestAnimationFrame(loop);
+      } catch (err) {
+        onError('Camera permission denied or unavailable. Use Manual Token entry below.');
+      }
+    },
+
+    stop() {
+      this.running = false;
+      if (this.rafId) cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+      if (this.stream) {
+        this.stream.getTracks().forEach(function (t) { t.stop(); });
+        this.stream = null;
+      }
+    },
+
+    // Offline localStorage queue with duplicate protection
+    loadQueue() {
+      try {
+        return JSON.parse(localStorage.getItem('uniguild_qr_offline_queue') || '[]');
+      } catch (e) {
+        return [];
+      }
+    },
+
+    saveQueue(list) {
+      localStorage.setItem('uniguild_qr_offline_queue', JSON.stringify(list));
+    },
+
+    enqueueOffline(guildId, token, mode, dutyId) {
+      const q = this.loadQueue();
+      const now = Date.now();
+      const dateKey = new Date(now).toISOString().slice(0, 10);
+      const cleanToken = String(token || '').trim().toUpperCase();
+      const dup = q.some(function (ev) {
+        return ev.guild_id === guildId && ev.token === cleanToken && ev.mode === mode && ev.date_key === dateKey;
+      });
+      if (dup) return false;
+      q.push({
+        client_event_id: 'OFF-' + now + '-' + Math.random().toString(36).slice(2, 7).toUpperCase(),
+        guild_id: guildId,
+        token: cleanToken,
+        mode: mode,
+        duty_id: dutyId || '',
+        scan_time_ms: now,
+        date_key: dateKey,
+      });
+      this.saveQueue(q);
+      return true;
+    },
+
+    clearGuildQueue(guildId) {
+      const remaining = this.loadQueue().filter(function (ev) { return ev.guild_id !== guildId; });
+      this.saveQueue(remaining);
+    },
+  };
+</script>

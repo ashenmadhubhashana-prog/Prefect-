@@ -1,0 +1,681 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Core Primitives
+    // ---------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTs(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'ashenmadhubhashana@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/super_admins/$(request.auth.uid))
+      );
+    }
+
+    function guildOwnerUid(guildId) {
+      return get(/databases/$(database)/documents/guilds/$(guildId)).data.adminUid;
+    }
+
+    function isGuildOwner(guildId) {
+      return isSignedIn() && exists(/databases/$(database)/documents/guilds/$(guildId)) && guildOwnerUid(guildId) == request.auth.uid;
+    }
+
+    function hasActiveMembership(guildId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)/memberships/$(guildId)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)/memberships/$(guildId)).data.status == 'ACTIVE';
+    }
+
+    function userRoleInGuild(guildId) {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)/memberships/$(guildId)).data.role;
+    }
+
+    function isGuildAdmin(guildId) {
+      return isSuperAdmin() ||
+        isGuildOwner(guildId) ||
+        (hasActiveMembership(guildId) && userRoleInGuild(guildId) in ['SCHOOL_ADMIN', 'TEACHER', 'GUILD_ADMIN', 'TEACHER_IN_CHARGE']);
+    }
+
+    function isGuildOfficer(guildId) {
+      return isGuildAdmin(guildId) ||
+        (hasActiveMembership(guildId) && userRoleInGuild(guildId) in ['HEAD_PREFECT', 'DEPUTY_HEAD_PREFECT', 'SENIOR_PREFECT']);
+    }
+
+    function isGuildMember(guildId) {
+      return isGuildOfficer(guildId) || hasActiveMembership(guildId);
+    }
+
+    function canApproveMembers(guildId) {
+      return isGuildAdmin(guildId) || (
+        isGuildOfficer(guildId) &&
+        get(/databases/$(database)/documents/guilds/$(guildId)).data.approvalMode == 'OFFICER_OR_ADMIN'
+      );
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprints
+    // ---------------------------------------------------------
+    function isValidSystemConfig(data) {
+      return data.maxGuilds is int && data.maxGuilds == 30 &&
+        data.activeGuildCount is int && data.activeGuildCount >= 0 && data.activeGuildCount <= 30 &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidUserProfile(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.language in ['EN', 'SI'] &&
+        isOptString(data, 'activeGuildId', 128) &&
+        isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidMembership(data) {
+      return data.guildId is string && isValidId(data.guildId) &&
+        data.guildNameEn is string && data.guildNameEn.size() >= 1 && data.guildNameEn.size() <= 140 &&
+        data.guildNameSi is string && data.guildNameSi.size() >= 1 && data.guildNameSi.size() <= 140 &&
+        data.role in ['SCHOOL_ADMIN', 'TEACHER', 'HEAD_PREFECT', 'DEPUTY_HEAD_PREFECT', 'PREFECT', 'GUILD_ADMIN', 'TEACHER_IN_CHARGE', 'SENIOR_PREFECT', 'MEMBER'] &&
+        data.status in ['ACTIVE', 'PENDING', 'SUSPENDED'] &&
+        isOptString(data, 'memberId', 128) &&
+        isValidTs(data.updatedAt);
+    }
+
+    function isValidGuild(data) {
+      return data.nameEn is string && data.nameEn.size() >= 2 && data.nameEn.size() <= 140 &&
+        data.nameSi is string && data.nameSi.size() >= 1 && data.nameSi.size() <= 140 &&
+        data.registrationNumber is string && data.registrationNumber.size() >= 2 && data.registrationNumber.size() <= 64 &&
+        isOptString(data, 'descriptionEn', 800) &&
+        isOptString(data, 'descriptionSi', 800) &&
+        data.adminUid is string && data.adminUid.size() >= 1 && data.adminUid.size() <= 128 &&
+        data.adminEmail is string && data.adminEmail.size() >= 3 && data.adminEmail.size() <= 200 &&
+        data.joinCode is string && data.joinCode.matches('^JOIN-[A-Z0-9]{6}$') &&
+        data.status in ['PENDING', 'APPROVED', 'SUSPENDED', 'REJECTED'] &&
+        data.morningCutoffHour is int && data.morningCutoffHour >= 0 && data.morningCutoffHour <= 23 &&
+        data.morningCutoffMinute is int && data.morningCutoffMinute >= 0 && data.morningCutoffMinute <= 59 &&
+        isOptString(data, 'crestPreset', 40) &&
+        isOptString(data, 'bannerPreset', 40) &&
+        isOptString(data, 'primaryHex', 16) &&
+        isOptString(data, 'accentHex', 16) &&
+        (!('approvalMode' in data) || data.approvalMode in ['ADMIN_ONLY', 'OFFICER_OR_ADMIN']) &&
+        isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidJoinCode(data) {
+      return data.guildId is string && isValidId(data.guildId) &&
+        data.status in ['PENDING', 'APPROVED', 'SUSPENDED', 'REJECTED'] &&
+        data.nameEn is string && data.nameEn.size() >= 2 && data.nameEn.size() <= 140 &&
+        data.nameSi is string && data.nameSi.size() >= 1 && data.nameSi.size() <= 140 &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidMember(data) {
+      return isOptString(data, 'userId', 128) &&
+        data.admissionNo is string && data.admissionNo.size() >= 1 && data.admissionNo.size() <= 40 &&
+        data.fullNameEn is string && data.fullNameEn.size() >= 2 && data.fullNameEn.size() <= 120 &&
+        data.fullNameSi is string && data.fullNameSi.size() <= 120 &&
+        data.grade is string && data.grade.size() >= 1 && data.grade.size() <= 40 &&
+        isOptString(data, 'className', 24) &&
+        data.role in ['SCHOOL_ADMIN', 'TEACHER', 'HEAD_PREFECT', 'DEPUTY_HEAD_PREFECT', 'PREFECT', 'GUILD_ADMIN', 'TEACHER_IN_CHARGE', 'SENIOR_PREFECT', 'MEMBER'] &&
+        data.houseId is string && data.houseId.size() <= 128 &&
+        data.houseName is string && data.houseName.size() <= 80 &&
+        isOptString(data, 'notes', 500) &&
+        data.status in ['ACTIVE', 'INACTIVE', 'SUSPENDED'] &&
+        data.qrToken is string && data.qrToken.size() >= 8 && data.qrToken.size() <= 160 &&
+        data.qrTokenExpiryMs is int && data.qrTokenExpiryMs > 0 &&
+        data.qrRevoked is bool &&
+        data.points is int && data.points >= -10000 && data.points <= 100000 &&
+        isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidApplication(data) {
+      return data.applicantUid is string && data.applicantUid.size() >= 1 && data.applicantUid.size() <= 128 &&
+        data.applicantEmail is string && data.applicantEmail.size() <= 200 &&
+        data.admissionNo is string && data.admissionNo.size() >= 1 && data.admissionNo.size() <= 40 &&
+        data.fullNameEn is string && data.fullNameEn.size() >= 2 && data.fullNameEn.size() <= 120 &&
+        isOptString(data, 'fullNameSi', 120) &&
+        data.grade is string && data.grade.size() >= 1 && data.grade.size() <= 40 &&
+        isOptString(data, 'className', 24) &&
+        data.requestedRole is string && data.requestedRole.size() <= 40 &&
+        isOptString(data, 'houseId', 128) &&
+        isOptString(data, 'houseName', 80) &&
+        isOptString(data, 'notes', 500) &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        isOptString(data, 'reviewedByUid', 128) &&
+        isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidHouse(data) {
+      return data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 80 &&
+        data.nameSi is string && data.nameSi.size() <= 80 &&
+        data.colorHex is string && data.colorHex.size() >= 4 && data.colorHex.size() <= 16 &&
+        isOptString(data, 'captainName', 120) &&
+        data.points is int && data.points >= -100000 && data.points <= 1000000 &&
+        isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidPointLog(data) {
+      return data.houseId is string && data.houseId.size() >= 1 && data.houseId.size() <= 128 &&
+        data.houseName is string && data.houseName.size() <= 80 &&
+        isOptString(data, 'memberId', 128) &&
+        isOptString(data, 'memberName', 120) &&
+        data.delta is int && data.delta >= -500 && data.delta <= 500 && data.delta != 0 &&
+        data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 240 &&
+        data.awardedByUid is string && data.awardedByUid == request.auth.uid &&
+        isOptString(data, 'awardedByName', 120) &&
+        isValidTs(data.createdAt);
+    }
+
+    function isValidDuty(data) {
+      return data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 120 &&
+        data.titleSi is string && data.titleSi.size() <= 120 &&
+        data.location is string && data.location.size() >= 1 && data.location.size() <= 120 &&
+        data.dutyDate is string && data.dutyDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.startTime is string && data.startTime.size() <= 16 &&
+        data.endTime is string && data.endTime.size() <= 16 &&
+        data.dutyType in ['MORNING', 'SPECIAL'] &&
+        data.assignedMemberIds is list && data.assignedMemberIds.size() <= 100 &&
+        (data.assignedMemberIds.size() == 0 || data.assignedMemberIds[0] is string) &&
+        data.createdByUid is string && data.createdByUid.size() <= 128 &&
+        isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidAttendance(data) {
+      return data.recordType in ['MORNING', 'SPECIAL_DUTY'] &&
+        data.dateKey is string && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 128 &&
+        data.admissionNo is string && data.admissionNo.size() <= 40 &&
+        data.memberName is string && data.memberName.size() <= 120 &&
+        isOptString(data, 'grade', 40) &&
+        isOptString(data, 'houseId', 128) &&
+        isOptString(data, 'houseName', 80) &&
+        isOptString(data, 'dutyId', 128) &&
+        isOptString(data, 'dutyTitle', 120) &&
+        data.status in ['PRESENT', 'LATE', 'CHECKED_IN', 'COMPLETED'] &&
+        data.source in ['QR', 'MANUAL', 'OFFLINE_SYNC'] &&
+        data.checkInAtMs is int && data.checkInAtMs > 0 &&
+        (!('checkOutAtMs' in data) || (data.checkOutAtMs is int && data.checkOutAtMs >= data.checkInAtMs)) &&
+        (!('durationMinutes' in data) || (data.durationMinutes is int && data.durationMinutes >= 0 && data.durationMinutes <= 1440)) &&
+        isOptString(data, 'offlineClientId', 128) &&
+        data.recordedByUid is string && data.recordedByUid.size() <= 128 &&
+        isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidLateEntry(data) {
+      return data.memberId is string && data.memberId.size() <= 128 &&
+        data.admissionNo is string && data.admissionNo.size() <= 40 &&
+        data.memberName is string && data.memberName.size() <= 120 &&
+        isOptString(data, 'grade', 40) &&
+        data.dateKey is string && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.arrivalTimeText is string && data.arrivalTimeText.size() <= 20 &&
+        data.minutesLate is int && data.minutesLate >= 1 && data.minutesLate <= 600 &&
+        data.reasonCategory is string && data.reasonCategory.size() <= 60 &&
+        isOptString(data, 'confidentialNote', 500) &&
+        data.recordedByUid is string && data.recordedByUid == request.auth.uid &&
+        isValidTs(data.createdAt);
+    }
+
+    function isValidSafeguarding(data) {
+      return data.subjectRef is string && data.subjectRef.size() >= 2 && data.subjectRef.size() <= 100 &&
+        data.grade is string && data.grade.size() >= 1 && data.grade.size() <= 40 &&
+        data.category in ['WELLBEING', 'ABSENCE_SUPPORT', 'PEER_CONCERN', 'FAMILY_ASSISTANCE', 'ACADEMIC_STRESS', 'OTHER'] &&
+        data.urgency in ['ROUTINE', 'PRIORITY', 'IMMEDIATE'] &&
+        data.supportNeeded is string && data.supportNeeded.size() >= 4 && data.supportNeeded.size() <= 1000 &&
+        isOptString(data, 'nonPunitiveNote', 1000) &&
+        data.status in ['OPEN', 'IN_REVIEW', 'SUPPORT_ACTIVE', 'CLOSED'] &&
+        data.referredByUid is string && data.referredByUid.size() <= 128 &&
+        isOptString(data, 'assignedToName', 120) &&
+        isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidNotice(data) {
+      return data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 140 &&
+        data.titleSi is string && data.titleSi.size() <= 140 &&
+        data.bodyEn is string && data.bodyEn.size() >= 2 && data.bodyEn.size() <= 2000 &&
+        data.bodySi is string && data.bodySi.size() <= 2000 &&
+        data.priority in ['NORMAL', 'IMPORTANT', 'URGENT'] &&
+        data.pinned is bool &&
+        data.authorUid is string && data.authorUid.size() <= 128 &&
+        data.authorName is string && data.authorName.size() <= 120 &&
+        isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidDocument(data) {
+      return data.titleEn is string && data.titleEn.size() >= 2 && data.titleEn.size() <= 140 &&
+        data.titleSi is string && data.titleSi.size() <= 140 &&
+        data.category in ['CHARTER', 'POLICY', 'ROSTER', 'SAFEGUARDING', 'CIRCULAR'] &&
+        data.version is string && data.version.size() <= 24 &&
+        data.summary is string && data.summary.size() <= 600 &&
+        isOptString(data, 'externalUrl', 500) &&
+        data.uploadedByUid is string && data.uploadedByUid.size() <= 128 &&
+        isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.actorUid is string && data.actorUid == request.auth.uid &&
+        isOptString(data, 'actorEmail', 200) &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 64 &&
+        data.entityType is string && data.entityType.size() >= 2 && data.entityType.size() <= 64 &&
+        data.entityId is string && data.entityId.size() <= 128 &&
+        data.summary is string && data.summary.size() <= 400 &&
+        isValidTs(data.createdAt);
+    }
+
+    // ---------------------------------------------------------
+    // Global System Config (MAX_GUILDS = 30 enforced server-side)
+    // ---------------------------------------------------------
+    match /system_config/{configId} {
+      allow get: if isSignedIn() && configId == 'global';
+      allow create, update: if isSuperAdmin() && configId == 'global' && isValidSystemConfig(incoming());
+      allow delete: if false;
+    }
+
+    match /super_admins/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // User Profiles & Membership Index
+    // ---------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isSuperAdmin());
+      allow create: if isSignedIn() && isValidId(userId) && request.auth.uid == userId &&
+        incoming().uid == request.auth.uid &&
+        incoming().keys().hasAll(['uid', 'email', 'displayName', 'language', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['uid', 'email', 'displayName', 'language', 'activeGuildId', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+      allow update: if isSignedIn() && isValidId(userId) && request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'language', 'activeGuildId', 'updatedAt']);
+      allow delete: if false;
+
+      match /memberships/{guildId} {
+        allow get: if isSignedIn() && isValidId(guildId) && (request.auth.uid == userId || isGuildAdmin(guildId));
+        allow list: if isSignedIn() && request.auth.uid == userId;
+        allow create: if isSignedIn() && isValidId(guildId) && isValidMembership(incoming()) &&
+          incoming().guildId == guildId && (
+            isSuperAdmin() ||
+            isGuildAdmin(guildId) ||
+            (request.auth.uid == userId && incoming().role in ['SCHOOL_ADMIN', 'GUILD_ADMIN'] &&
+              existsAfter(/databases/$(database)/documents/guilds/$(guildId)) &&
+              getAfter(/databases/$(database)/documents/guilds/$(guildId)).data.adminUid == request.auth.uid) ||
+            (request.auth.uid == userId && incoming().role in ['PREFECT', 'MEMBER'] && incoming().status == 'PENDING')
+          );
+        allow update: if isSignedIn() && isValidId(guildId) && isValidMembership(incoming()) &&
+          incoming().guildId == existing().guildId && (
+            isSuperAdmin() || isGuildAdmin(guildId)
+          );
+        allow delete: if isSignedIn() && isValidId(guildId) && (request.auth.uid == userId || isSuperAdmin());
+      }
+    }
+
+    // ---------------------------------------------------------
+    // Join Code Lookup Index (JOIN-XXXXXX)
+    // ---------------------------------------------------------
+    match /join_codes/{code} {
+      allow get: if isSignedIn() && code.matches('^JOIN-[A-Z0-9]{6}$');
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isSuperAdmin());
+      allow create: if isSignedIn() && code.matches('^JOIN-[A-Z0-9]{6}$') &&
+        isValidJoinCode(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        existsAfter(/databases/$(database)/documents/guilds/$(incoming().guildId));
+      allow update: if isSignedIn() && code.matches('^JOIN-[A-Z0-9]{6}$') &&
+        isValidJoinCode(incoming()) &&
+        incoming().guildId == existing().guildId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt && (
+          isSuperAdmin() ||
+          (existing().ownerUid == request.auth.uid && incoming().status == existing().status)
+        );
+      allow delete: if isSuperAdmin();
+    }
+
+    // ---------------------------------------------------------
+    // Guilds (Max 30 Active Enforced on Approval)
+    // ---------------------------------------------------------
+    match /guilds/{guildId} {
+      allow get: if isSignedIn() && isValidId(guildId) && (
+        existing().status == 'APPROVED' ||
+        existing().adminUid == request.auth.uid ||
+        isSuperAdmin() ||
+        hasActiveMembership(guildId)
+      );
+      allow list: if isSignedIn() && (
+        resource.data.status == 'APPROVED' ||
+        resource.data.adminUid == request.auth.uid ||
+        isSuperAdmin()
+      );
+      allow create: if isSignedIn() && isValidId(guildId) &&
+        isValidGuild(incoming()) &&
+        incoming().adminUid == request.auth.uid &&
+        incoming().status == 'PENDING' &&
+        incoming().keys().hasAll(['nameEn', 'nameSi', 'registrationNumber', 'adminUid', 'adminEmail', 'joinCode', 'status', 'morningCutoffHour', 'morningCutoffMinute', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn() && isValidId(guildId) &&
+        isValidGuild(incoming()) &&
+        incoming().adminUid == existing().adminUid &&
+        incoming().createdAt == existing().createdAt && (
+          (isSuperAdmin() && (
+            incoming().status != 'APPROVED' ||
+            existing().status == 'APPROVED' ||
+            (existsAfter(/databases/$(database)/documents/system_config/global) &&
+             getAfter(/databases/$(database)/documents/system_config/global).data.activeGuildCount <= 30)
+          )) ||
+          ((existing().adminUid == request.auth.uid || isGuildAdmin(guildId)) &&
+            incoming().status == existing().status &&
+            incoming().joinCode == existing().joinCode &&
+            incoming().registrationNumber == existing().registrationNumber &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'nameEn', 'nameSi', 'descriptionEn', 'descriptionSi',
+              'morningCutoffHour', 'morningCutoffMinute',
+              'crestPreset', 'bannerPreset', 'primaryHex', 'accentHex',
+              'approvalMode', 'updatedAt'
+            ]))
+        );
+      allow delete: if isSuperAdmin();
+
+      // ---------------------------------------------------------
+      // Guild Members / Prefect Directory
+      // ---------------------------------------------------------
+      match /members/{memberId} {
+        allow get: if isValidId(memberId) && isGuildMember(guildId);
+        allow list: if isGuildMember(guildId);
+        allow create: if isValidId(memberId) && isValidMember(incoming()) && (
+          isGuildAdmin(guildId) || canApproveMembers(guildId)
+        );
+        allow update: if isValidId(memberId) && isValidMember(incoming()) &&
+          incoming().createdAt == existing().createdAt && (
+            isGuildAdmin(guildId) ||
+            (isGuildOfficer(guildId) && incoming().role == existing().role &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'points', 'notes', 'houseId', 'houseName', 'grade', 'className', 'qrToken', 'qrTokenExpiryMs', 'qrRevoked', 'updatedAt'
+              ]))
+          );
+        allow delete: if isValidId(memberId) && isGuildAdmin(guildId);
+      }
+
+      // ---------------------------------------------------------
+      // Member Join Applications
+      // ---------------------------------------------------------
+      match /applications/{appId} {
+        allow get: if isValidId(appId) && isSignedIn() && (
+          existing().applicantUid == request.auth.uid || canApproveMembers(guildId) || isGuildAdmin(guildId)
+        );
+        allow list: if isSignedIn() && (
+          canApproveMembers(guildId) || isGuildAdmin(guildId) || resource.data.applicantUid == request.auth.uid
+        );
+        allow create: if isValidId(appId) && isSignedIn() &&
+          isValidApplication(incoming()) &&
+          incoming().applicantUid == request.auth.uid &&
+          incoming().status == 'PENDING' &&
+          get(/databases/$(database)/documents/guilds/$(guildId)).data.status == 'APPROVED';
+        allow update: if isValidId(appId) && isValidApplication(incoming()) &&
+          incoming().applicantUid == existing().applicantUid &&
+          incoming().createdAt == existing().createdAt &&
+          existing().status == 'PENDING' &&
+          canApproveMembers(guildId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedByUid', 'updatedAt']);
+        allow delete: if isValidId(appId) && isGuildAdmin(guildId);
+      }
+
+      // ---------------------------------------------------------
+      // Houses & Immutable Point Logs
+      // ---------------------------------------------------------
+      match /houses/{houseId} {
+        allow get, list: if isGuildMember(guildId);
+        allow create: if isValidId(houseId) && isValidHouse(incoming()) && isGuildAdmin(guildId);
+        allow update: if isValidId(houseId) && isValidHouse(incoming()) &&
+          incoming().createdAt == existing().createdAt && (
+            isGuildAdmin(guildId) ||
+            (isGuildOfficer(guildId) && incoming().diff(existing()).affectedKeys().hasOnly(['points', 'updatedAt']))
+          );
+        allow delete: if isValidId(houseId) && isGuildAdmin(guildId);
+      }
+
+      match /point_logs/{logId} {
+        allow get, list: if isGuildMember(guildId);
+        allow create: if isValidId(logId) && isValidPointLog(incoming()) && isGuildOfficer(guildId);
+        allow update, delete: if false; // Immutable ledger
+      }
+
+      // ---------------------------------------------------------
+      // Duty Rosters & Special Duties
+      // ---------------------------------------------------------
+      match /duties/{dutyId} {
+        allow get, list: if isGuildMember(guildId);
+        allow create: if isValidId(dutyId) && isValidDuty(incoming()) && isGuildOfficer(guildId) &&
+          incoming().createdByUid == request.auth.uid;
+        allow update: if isValidId(dutyId) && isValidDuty(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().createdByUid == existing().createdByUid &&
+          isGuildOfficer(guildId);
+        allow delete: if isValidId(dutyId) && isGuildAdmin(guildId);
+      }
+
+      // ---------------------------------------------------------
+      // Attendance Records (Morning & Special Duty Check-in/Out)
+      // ---------------------------------------------------------
+      match /attendance/{recordId} {
+        allow get, list: if isGuildMember(guildId);
+        allow create: if isValidId(recordId) && isValidAttendance(incoming()) && isGuildOfficer(guildId) &&
+          incoming().recordedByUid == request.auth.uid;
+        allow update: if isValidId(recordId) && isValidAttendance(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().memberId == existing().memberId &&
+          incoming().recordType == existing().recordType &&
+          incoming().dateKey == existing().dateKey &&
+          isGuildOfficer(guildId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'checkOutAtMs', 'durationMinutes', 'updatedAt']);
+        allow delete: if isValidId(recordId) && isGuildAdmin(guildId);
+      }
+
+      // ---------------------------------------------------------
+      // Confidential Late Register (Admin / Officer Only)
+      // ---------------------------------------------------------
+      match /late_register/{entryId} {
+        allow get, list: if isGuildOfficer(guildId);
+        allow create: if isValidId(entryId) && isValidLateEntry(incoming()) && isGuildOfficer(guildId);
+        allow update, delete: if false;
+      }
+
+      // ---------------------------------------------------------
+      // Non-Punitive Safeguarding Referrals (Least Privilege)
+      // ---------------------------------------------------------
+      match /safeguarding/{referralId} {
+        allow get: if isValidId(referralId) && isSignedIn() && (
+          isGuildAdmin(guildId) || existing().referredByUid == request.auth.uid
+        );
+        allow list: if isSignedIn() && (
+          isGuildAdmin(guildId) || resource.data.referredByUid == request.auth.uid
+        );
+        allow create: if isValidId(referralId) && isValidSafeguarding(incoming()) &&
+          isGuildMember(guildId) &&
+          incoming().referredByUid == request.auth.uid &&
+          incoming().status == 'OPEN';
+        allow update: if isValidId(referralId) && isValidSafeguarding(incoming()) &&
+          incoming().referredByUid == existing().referredByUid &&
+          incoming().createdAt == existing().createdAt &&
+          isGuildAdmin(guildId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedToName', 'nonPunitiveNote', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      // ---------------------------------------------------------
+      // Notices & Official Documents
+      // ---------------------------------------------------------
+      match /notices/{noticeId} {
+        allow get, list: if isGuildMember(guildId);
+        allow create: if isValidId(noticeId) && isValidNotice(incoming()) && isGuildOfficer(guildId) &&
+          incoming().authorUid == request.auth.uid;
+        allow update: if isValidId(noticeId) && isValidNotice(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().authorUid == existing().authorUid &&
+          isGuildOfficer(guildId);
+        allow delete: if isValidId(noticeId) && isGuildAdmin(guildId);
+      }
+
+      match /documents/{docId} {
+        allow get, list: if isGuildMember(guildId);
+        allow create: if isValidId(docId) && isValidDocument(incoming()) && isGuildOfficer(guildId) &&
+          incoming().uploadedByUid == request.auth.uid;
+        allow update: if isValidId(docId) && isValidDocument(incoming()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().uploadedByUid == existing().uploadedByUid &&
+          isGuildAdmin(guildId);
+        allow delete: if isValidId(docId) && isGuildAdmin(guildId);
+      }
+
+      // ---------------------------------------------------------
+      // Append-Only Immutable Audit Logs
+      // ---------------------------------------------------------
+      match /audit_logs/{logId} {
+        allow get, list: if isGuildAdmin(guildId);
+        allow create: if isValidId(logId) && isValidAuditLog(incoming()) && isGuildMember(guildId);
+        allow update, delete: if false; // Append-only forever
+      }
+    }
+
+    // ---------------------------------------------------------
+    // PrefectQR — Admin-Only Multi-School Management (school_id isolated)
+    // Student leaders do NOT have login accounts.
+    // ---------------------------------------------------------
+    function isPqrSchoolAdmin(schoolId) {
+      return isSignedIn() && (
+        isSuperAdmin() ||
+        (exists(/databases/$(database)/documents/pqr_schools/$(schoolId)) &&
+         get(/databases/$(database)/documents/pqr_schools/$(schoolId)).data.adminUid == request.auth.uid)
+      );
+    }
+
+    function isValidPqrSchool(data) {
+      return data.schoolId is string && isValidId(data.schoolId) &&
+        data.adminUid is string && data.adminUid.size() >= 1 && data.adminUid.size() <= 128 &&
+        data.adminEmail is string && data.adminEmail.size() >= 3 && data.adminEmail.size() <= 200 &&
+        data.nameSi is string && data.nameSi.size() >= 1 && data.nameSi.size() <= 140 &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 140 &&
+        isOptString(data, 'logoBase64', 180000) &&
+        isOptString(data, 'primaryHex', 16) &&
+        isOptString(data, 'accentHex', 16) &&
+        isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidPqrLeader(data) {
+      return data.schoolId is string && isValidId(data.schoolId) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.admissionNo is string && data.admissionNo.size() >= 1 && data.admissionNo.size() <= 40 &&
+        data.grade is string && data.grade.size() >= 1 && data.grade.size() <= 24 &&
+        isOptString(data, 'className', 24) &&
+        data.position in ['HEAD_PREFECT', 'DEPUTY_HEAD_PREFECT', 'SENIOR_PREFECT', 'PREFECT', 'JUNIOR_PREFECT', 'ASSISTANT_PREFECT'] &&
+        isOptString(data, 'house', 64) &&
+        isOptString(data, 'phone', 32) &&
+        isOptString(data, 'notes', 500) &&
+        isOptString(data, 'photoBase64', 180000) &&
+        data.qrToken is string && data.qrToken.size() >= 10 && data.qrToken.size() <= 80 &&
+        data.qrStatus in ['ACTIVE', 'REVOKED'] &&
+        data.status in ['ACTIVE', 'INACTIVE', 'DELETED'] &&
+        isValidTs(data.createdAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidPqrToken(data) {
+      return data.schoolId is string && isValidId(data.schoolId) &&
+        data.leaderId is string && isValidId(data.leaderId) &&
+        data.token is string && data.token.matches('^PQR-[A-Za-z0-9]{16,40}$') &&
+        data.status in ['ACTIVE', 'REVOKED'] &&
+        isValidTs(data.issuedAt) && isValidTs(data.updatedAt);
+    }
+
+    function isValidPqrAudit(data) {
+      return data.schoolId is string && isValidId(data.schoolId) &&
+        data.actorUid is string && data.actorUid == request.auth.uid &&
+        isOptString(data, 'actorEmail', 200) &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 64 &&
+        data.entityType is string && data.entityType.size() >= 2 && data.entityType.size() <= 40 &&
+        data.entityId is string && data.entityId.size() <= 128 &&
+        data.summary is string && data.summary.size() <= 400 &&
+        isValidTs(data.createdAt);
+    }
+
+    match /pqr_schools/{schoolId} {
+      allow get: if isSignedIn() && isValidId(schoolId) && (
+        existing().adminUid == request.auth.uid || isSuperAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.adminUid == request.auth.uid || isSuperAdmin()
+      );
+      allow create: if isSignedIn() && isValidId(schoolId) &&
+        isValidPqrSchool(incoming()) &&
+        incoming().schoolId == schoolId &&
+        incoming().adminUid == request.auth.uid;
+      allow update: if isValidId(schoolId) && isPqrSchoolAdmin(schoolId) &&
+        isValidPqrSchool(incoming()) &&
+        incoming().schoolId == existing().schoolId &&
+        incoming().adminUid == existing().adminUid &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(schoolId) && isPqrSchoolAdmin(schoolId);
+
+      match /leaders/{leaderId} {
+        allow get, list: if isPqrSchoolAdmin(schoolId);
+        allow create: if isValidId(leaderId) && isPqrSchoolAdmin(schoolId) &&
+          isValidPqrLeader(incoming()) && incoming().schoolId == schoolId;
+        allow update: if isValidId(leaderId) && isPqrSchoolAdmin(schoolId) &&
+          isValidPqrLeader(incoming()) &&
+          incoming().schoolId == existing().schoolId &&
+          incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(leaderId) && isPqrSchoolAdmin(schoolId);
+      }
+
+      match /qr_tokens/{tokenId} {
+        allow get, list: if isPqrSchoolAdmin(schoolId);
+        allow create: if isValidId(tokenId) && isPqrSchoolAdmin(schoolId) &&
+          isValidPqrToken(incoming()) && incoming().schoolId == schoolId;
+        allow update: if isValidId(tokenId) && isPqrSchoolAdmin(schoolId) &&
+          isValidPqrToken(incoming()) &&
+          incoming().schoolId == existing().schoolId &&
+          incoming().token == existing().token &&
+          incoming().issuedAt == existing().issuedAt;
+        allow delete: if isValidId(tokenId) && isPqrSchoolAdmin(schoolId);
+      }
+
+      match /audit_logs/{logId} {
+        allow get, list: if isPqrSchoolAdmin(schoolId);
+        allow create: if isValidId(logId) && isPqrSchoolAdmin(schoolId) &&
+          isValidPqrAudit(incoming()) && incoming().schoolId == schoolId;
+        allow update, delete: if false; // Append-only audit logs
+      }
+    }
+  }
+}

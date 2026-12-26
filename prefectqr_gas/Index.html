@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PrefectQR — ශිෂ්‍ය නායක QR කළමනාකරණය</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --primary: #0b5d34;
+      --accent: #f5c518;
+      --emerald-soft: #e7f3ec;
+      --gold-soft: #fff8db;
+      --white: #ffffff;
+      --canvas: #f5f8f6;
+      --ink: #101c15;
+      --muted: #506358;
+      --border: #d7e2dc;
+      --err: #b3261e;
+      --err-bg: #fceeee;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      font-family: 'Noto Sans Sinhala', 'Plus Jakarta Sans', system-ui, sans-serif;
+      background: var(--canvas); color: var(--ink);
+    }
+    .topbar {
+      position: sticky; top: 0; z-index: 30;
+      background: var(--primary); color: var(--white);
+      border-bottom: 3px solid var(--accent);
+      padding: 12px 16px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .logo-box {
+      width: 40px; height: 40px; border-radius: 10px;
+      background: var(--accent); color: var(--primary);
+      display: grid; place-items: center; font-weight: 800; overflow: hidden; flex-shrink: 0;
+    }
+    .logo-box img { width: 100%; height: 100%; object-fit: cover; }
+    .brand-title { font-weight: 800; font-size: 16px; line-height: 1.2; }
+    .brand-sub { font-size: 11px; opacity: 0.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+    .lang-btn {
+      border: 1px solid rgba(255,255,255,0.45); background: rgba(255,255,255,0.14);
+      color: var(--white); padding: 6px 12px; border-radius: 999px;
+      font-weight: 700; font-size: 12px; cursor: pointer; min-height: 36px; font-family: inherit;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 14px 14px 96px; }
+    .card {
+      background: var(--white); border: 1px solid var(--border);
+      border-radius: 16px; padding: 15px; margin-bottom: 12px;
+      box-shadow: 0 1px 4px rgba(11,93,52,0.04);
+    }
+    .hero {
+      background: var(--primary); color: var(--white);
+      border: none; border-bottom: 4px solid var(--accent);
+    }
+    h2, h3 { margin: 0 0 8px; font-weight: 800; }
+    p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+    .grid { display: grid; gap: 10px; }
+    .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    @media (max-width: 620px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+    .kpi {
+      background: var(--white); border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+    }
+    .kpi-v { font-size: 28px; font-weight: 800; color: var(--primary); }
+    .kpi-l { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border: none; border-radius: 10px; padding: 9px 14px; min-height: 42px;
+      font-weight: 700; font-size: 13px; cursor: pointer; font-family: inherit;
+    }
+    .btn-primary { background: var(--primary); color: var(--white); }
+    .btn-gold { background: var(--accent); color: #16241b; }
+    .btn-outline { background: var(--white); color: var(--primary); border: 1px solid var(--primary); }
+    .btn-danger { background: var(--err-bg); color: var(--err); border: 1px solid #f0c2be; }
+    .btn-sm { min-height: 36px; padding: 6px 10px; font-size: 12px; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    label.fl { display: block; font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%; min-height: 42px; padding: 8px 10px;
+      border: 1px solid var(--border); border-radius: 10px;
+      font-family: inherit; font-size: 14px; margin-bottom: 10px; background: var(--white);
+    }
+    textarea { min-height: 64px; resize: vertical; }
+    .pill {
+      display: inline-flex; align-items: center; padding: 3px 9px;
+      border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: var(--emerald-soft); color: var(--primary);
+    }
+    .pill-gold { background: var(--gold-soft); color: #6f5100; }
+    .pill-err { background: var(--err-bg); color: var(--err); }
+    .leader-item {
+      border: 1px solid var(--border); border-radius: 14px; padding: 12px;
+      margin-bottom: 8px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+      background: var(--white);
+    }
+    .avatar {
+      width: 52px; height: 52px; border-radius: 12px; object-fit: cover;
+      background: var(--emerald-soft); color: var(--primary);
+      display: grid; place-items: center; font-weight: 800; flex-shrink: 0; border: 1px solid var(--border);
+    }
+    .cards-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px;
+    }
+    .id-card {
+      background: var(--white); border: 2px solid var(--primary); border-radius: 14px;
+      overflow: hidden; page-break-inside: avoid;
+    }
+    .id-head {
+      background: var(--primary); color: var(--white); padding: 10px 12px;
+      border-bottom: 4px solid var(--accent); display: flex; align-items: center; gap: 8px;
+    }
+    .id-logo { width: 32px; height: 32px; border-radius: 8px; background: var(--accent); color: var(--primary); object-fit: cover; display: grid; place-items: center; font-weight: 800; flex-shrink: 0; }
+    .id-body { padding: 12px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+    .id-photo { width: 78px; height: 78px; border-radius: 50%; object-fit: cover; border: 3px solid var(--accent); background: var(--emerald-soft); display: grid; place-items: center; font-size: 24px; font-weight: 800; color: var(--primary); }
+    .id-qr { padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--white); margin-top: 4px; }
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
+      background: var(--white); border-top: 1px solid var(--border);
+      display: flex; justify-content: space-around; padding: 6px 4px;
+    }
+    .nav-btn {
+      flex: 1; background: none; border: none; color: var(--muted);
+      font-size: 11px; font-weight: 700; min-height: 48px; border-radius: 10px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      cursor: pointer; font-family: inherit;
+    }
+    .nav-btn.active { color: var(--primary); background: var(--emerald-soft); }
+    .scanner-box {
+      position: relative; background: #0f1c14; border: 2px solid var(--primary);
+      border-radius: 16px; overflow: hidden; min-height: 230px; display: grid; place-items: center; margin-bottom: 10px;
+    }
+    .scanner-box video { width: 100%; max-height: 320px; object-fit: cover; }
+    .scan-frame { position: absolute; width: 170px; height: 170px; border: 3px solid var(--accent); border-radius: 14px; pointer-events: none; }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.48); z-index: 50;
+      display: flex; align-items: center; justify-content: center; padding: 14px;
+    }
+    .modal {
+      background: var(--white); border-radius: 16px; padding: 16px;
+      width: 100%; max-width: 500px; max-height: 92vh; overflow-y: auto;
+    }
+    .toast {
+      position: fixed; bottom: 76px; left: 50%; transform: translateX(-50%);
+      background: var(--ink); color: var(--white); padding: 10px 18px;
+      border-radius: 999px; font-size: 13px; font-weight: 600; z-index: 60;
+    }
+    .hidden { display: none !important; }
+    @media print {
+      .topbar, .bottom-nav, .no-print, .toast { display: none !important; }
+      .wrap { max-width: 100%; padding: 0; }
+      .card { border: none; box-shadow: none; padding: 0; }
+      .cards-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-box" id="hdr-logo">PQ</div>
+      <div>
+        <div class="brand-title">PrefectQR</div>
+        <div class="brand-sub" id="hdr-sub">පාසල් ශිෂ්‍ය නායක QR කළමනාකරණය</div>
+      </div>
+    </div>
+    <button class="lang-btn" id="lang-btn" onclick="toggleLang()">English</button>
+  </header>
+
+  <main id="app" class="wrap">
+    <div class="card"><h3>පූරණය වෙමින්... / Loading PrefectQR...</h3><p>Google Admin ගිණුම තහවුරු කරමින් පවතී.</p></div>
+  </main>
+
+  <nav id="nav" class="bottom-nav hidden"></nav>
+  <div id="modal-root"></div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    const POSITIONS = [
+      { key: 'HEAD_PREFECT', SI: 'ප්‍රධාන ශිෂ්‍ය නායක', EN: 'Head Prefect' },
+      { key: 'DEPUTY_HEAD_PREFECT', SI: 'උප ප්‍රධාන ශිෂ්‍ය නායක', EN: 'Deputy Head Prefect' },
+      { key: 'SENIOR_PREFECT', SI: 'ජ්‍යෙෂ්ඨ ශිෂ්‍ය නායක', EN: 'Senior Prefect' },
+      { key: 'PREFECT', SI: 'ශිෂ්‍ය නායක', EN: 'Prefect' },
+      { key: 'JUNIOR_PREFECT', SI: 'කනිෂ්ඨ ශිෂ්‍ය නායක', EN: 'Junior Prefect' },
+      { key: 'ASSISTANT_PREFECT', SI: 'සහායක ශිෂ්‍ය නායක', EN: 'Assistant Prefect' },
+    ];
+
+    const I18N = {
+      SI: {
+        setupTitle: 'පාසලේ තොරතුරු සකසන්න',
+        schoolSi: 'පාසලේ නම (සිංහල)',
+        schoolEn: 'පාසලේ නම (English)',
+        logoUpload: 'පාසලේ ලාංඡනය / ඡායාරූපය',
+        save: 'සුරකින්න',
+        cancel: 'අවලංගු',
+        navDash: 'මුල් පිටුව',
+        navDir: 'නාමාවලිය',
+        navCards: 'ID කාඩ්',
+        navScan: 'QR ස්කෑන්',
+        navSet: 'සැකසුම්',
+        totalLeaders: 'මුළු ශිෂ්‍ය නායකයන්',
+        activeCards: 'සක්‍රිය QR කාඩ්පත්',
+        byPosition: 'තනතුරු අනුව සංඛ්‍යාව',
+        byHouse: 'නිවාස (House) අනුව සංඛ්‍යාව',
+        recent: 'අලුතින් එක් කළ ශිෂ්‍ය නායකයන්',
+        quickCards: 'ක්ෂණික QR කාඩ් බාගත කිරීම්',
+        addLeader: '+ ශිෂ්‍ය නායකයෙක් එක් කරන්න',
+        allPdf: 'සියලුම Cards PDF බාගන්න',
+        printA4: 'A4 Print Layout',
+        dlPng: 'PNG බාගන්න',
+        dlPdf: 'PDF බාගන්න',
+        searchHint: 'නම හෝ Admission අංකය...',
+        opaqueNote: 'QR තුළ පෞද්ගලික තොරතුරු නොමැත (Random Secure Token පමණි).',
+      },
+      EN: {
+        setupTitle: 'Configure Your School',
+        schoolSi: 'School Name (Sinhala)',
+        schoolEn: 'School Name (English)',
+        logoUpload: 'School Logo / Photo',
+        save: 'Save',
+        cancel: 'Cancel',
+        navDash: 'Dashboard',
+        navDir: 'Directory',
+        navCards: 'ID Cards',
+        navScan: 'QR Scan',
+        navSet: 'Settings',
+        totalLeaders: 'Total Leaders',
+        activeCards: 'Active QR Cards',
+        byPosition: 'Counts by Position',
+        byHouse: 'Counts by House',
+        recent: 'Recently Added',
+        quickCards: 'Quick Card Downloads',
+        addLeader: '+ Add Student Leader',
+        allPdf: 'Download All Cards PDF',
+        printA4: 'A4 Print Layout',
+        dlPng: 'Download PNG',
+        dlPdf: 'Download PDF',
+        searchHint: 'Search name or admission no...',
+        opaqueNote: 'Zero personal info inside QR (opaque random token only).',
+      },
+    };
+
+    const S = {
+      lang: localStorage.getItem('pqr_lang') || 'SI',
+      data: null,
+      tab: 'dash',
+      q: '',
+      fGrade: '',
+      fClass: '',
+      fHouse: '',
+      fPos: '',
+      scanResult: null,
+      stream: null,
+      raf: null,
+    };
+
+    const t = (k) => (I18N[S.lang] && I18N[S.lang][k]) || I18N.EN[k] || k;
+    const posLabel = (key) => {
+      const p = POSITIONS.find((x) => x.key === key);
+      return p ? p[S.lang] : key;
+    };
+    const esc = (v) => String(v === undefined || v === null ? '' : v)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg; el.classList.remove('hidden');
+      clearTimeout(window._pt); window._pt = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function api(fn, ...args) {
+      return new Promise((resolve, reject) => {
+        const r = google.script.run.withSuccessHandler(resolve).withFailureHandler((e) => reject(new Error(e && e.message ? e.message : String(e))));
+        r[fn].apply(r, args);
+      });
+    }
+
+    function toggleLang() {
+      S.lang = S.lang === 'SI' ? 'EN' : 'SI';
+      localStorage.setItem('pqr_lang', S.lang);
+      render();
+    }
+
+    function applyBrandColors(school) {
+      if (!school) return;
+      document.documentElement.style.setProperty('--primary', school.primary_color || '#0b5d34');
+      document.documentElement.style.setProperty('--accent', school.accent_color || '#f5c518');
+      document.getElementById('hdr-sub').textContent = S.lang === 'SI' ? (school.name_si || school.name_en) : (school.name_en || school.name_si);
+      const logoEl = document.getElementById('hdr-logo');
+      logoEl.innerHTML = school.logo_url ? `<img src="${esc(school.logo_url)}" alt="Logo"/>` : 'PQ';
+    }
+
+    function tokenForLeader(leaderId) {
+      if (!S.data) return null;
+      return S.data.tokens.find((x) => x.leader_id === leaderId && x.status === 'ACTIVE') || null;
+    }
+
+    async function load() {
+      try {
+        S.data = await api('apiBootstrap');
+        if (S.data.school) applyBrandColors(S.data.school);
+        render();
+      } catch (err) {
+        document.getElementById('app').innerHTML = `<div class="card"><h2>Admin Login Required</h2><p>${esc(err.message)}</p>
+        <p>Google Sites iframe තුළ Login ගැටලුවක් ඇත්නම්, Web App link එක නව browser tab එකකින් විවෘත කරන්න.</p></div>`;
+      }
+    }
+
+    function switchTab(tab) {
+      if (S.tab === 'scan' && tab !== 'scan') stopScanner();
+      S.tab = tab;
+      render();
+    }
+
+    function render() {
+      document.getElementById('lang-btn').textContent = S.lang === 'SI' ? 'English' : 'සිංහල';
+      if (!S.data) return;
+      const nav = document.getElementById('nav');
+      if (S.data.needsSetup) {
+        nav.classList.add('hidden');
+        renderSetup();
+        return;
+      }
+      applyBrandColors(S.data.school);
+      nav.classList.remove('hidden');
+      nav.innerHTML = [
+        ['dash', t('navDash'), '🏠'],
+        ['dir', t('navDir'), '👥'],
+        ['cards', t('navCards'), '🪪'],
+        ['scan', t('navScan'), '📷'],
+        ['set', t('navSet'), '⚙️'],
+      ].map(([k, l, i]) => `<button class="nav-btn ${S.tab === k ? 'active' : ''}" onclick="switchTab('${k}')"><span>${i}</span><span>${esc(l)}</span></button>`).join('');
+
+      if (S.tab === 'dash') renderDash();
+      else if (S.tab === 'dir') renderDir();
+      else if (S.tab === 'cards') renderCards();
+      else if (S.tab === 'scan') renderScan();
+      else renderSettings();
+    }
+
+    function renderSetup() {
+      document.getElementById('app').innerHTML = `<div class="card hero"><h2>PrefectQR</h2><p style="color:#fff">Signed in as Admin: ${esc(S.data.email)}</p></div>
+        <div class="card">
+          <h3>${esc(t('setupTitle'))}</h3>
+          <label class="fl">${esc(t('schoolSi'))}</label><input id="sc-si" />
+          <label class="fl">${esc(t('schoolEn'))}</label><input id="sc-en" />
+          <label class="fl">${esc(t('logoUpload'))}</label><input id="sc-logo" type="file" accept="image/*" />
+          <div class="grid grid-2">
+            <div><label class="fl">Primary Color</label><input id="sc-p" type="color" value="#0b5d34" /></div>
+            <div><label class="fl">Accent Color</label><input id="sc-a" type="color" value="#f5c518" /></div>
+          </div>
+          <button class="btn btn-primary" style="width:100%" onclick="submitSchool()">${esc(t('save'))}</button>
+        </div>`;
+    }
+
+    function readFileBase64(inputId) {
+      return new Promise((resolve) => {
+        const inp = document.getElementById(inputId);
+        if (!inp || !inp.files || !inp.files[0]) return resolve('');
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.readAsDataURL(inp.files[0]);
+      });
+    }
+
+    async function submitSchool() {
+      const logo = await readFileBase64('sc-logo');
+      try {
+        await api('apiSetupOrUpdateSchool', {
+          name_si: document.getElementById('sc-si').value,
+          name_en: document.getElementById('sc-en').value,
+          primary_color: document.getElementById('sc-p').value,
+          accent_color: document.getElementById('sc-a').value,
+          logo_base64: logo,
+        });
+        toast('School profile saved!');
+        load();
+      } catch (e) { toast(e.message); }
+    }
+
+    function renderDash() {
+      const leaders = S.data.leaders;
+      const activeCount = leaders.filter((l) => l.status === 'ACTIVE' && tokenForLeader(l.leader_id)).length;
+      const posCounts = {};
+      POSITIONS.forEach((p) => { posCounts[p.key] = 0; });
+      const houseCounts = {};
+      leaders.forEach((l) => {
+        posCounts[l.position] = (posCounts[l.position] || 0) + 1;
+        const h = l.house || 'General';
+        houseCounts[h] = (houseCounts[h] || 0) + 1;
+      });
+
+      document.getElementById('app').innerHTML = `
+        <div class="card hero">
+          <div class="row">
+            <div>
+              <h2>${esc(S.lang === 'SI' ? S.data.school.name_si : S.data.school.name_en)}</h2>
+              <p style="color:rgba(255,255,255,0.9);margin:0">Admin: ${esc(S.data.email)}</p>
+            </div>
+            <button class="btn btn-gold" onclick="openLeaderModal(null)">${esc(t('addLeader'))}</button>
+          </div>
+        </div>
+        <div class="grid grid-2" style="margin-bottom:12px">
+          <div class="kpi"><div class="kpi-v">${leaders.length}</div><div class="kpi-l">${esc(t('totalLeaders'))}</div></div>
+          <div class="kpi"><div class="kpi-v">${activeCount}</div><div class="kpi-l">${esc(t('activeCards'))}</div></div>
+        </div>
+        <div class="card">
+          <h3>${esc(t('quickCards'))}</h3>
+          <div class="row">
+            <button class="btn btn-primary" onclick="downloadAllCardsPdf()">${esc(t('allPdf'))}</button>
+            <button class="btn btn-outline" onclick="switchTab('cards');setTimeout(()=>window.print(),300)">${esc(t('printA4'))}</button>
+          </div>
+        </div>
+        <div class="grid grid-2">
+          <div class="card"><h3>${esc(t('byPosition'))}</h3>
+            ${POSITIONS.map((p) => `<div class="row" style="padding:5px 0;border-bottom:1px solid var(--border)"><span>${esc(p[S.lang])}</span><span class="pill">${posCounts[p.key] || 0}</span></div>`).join('')}
+          </div>
+          <div class="card"><h3>${esc(t('byHouse'))}</h3>
+            ${Object.keys(houseCounts).length === 0 ? '<p>No leaders yet.</p>' : Object.entries(houseCounts).map(([h, c]) => `<div class="row" style="padding:5px 0;border-bottom:1px solid var(--border)"><span>${esc(h)}</span><span class="pill pill-gold">${c}</span></div>`).join('')}
+          </div>
+        </div>
+        <div class="card"><h3>${esc(t('recent'))}</h3>
+          ${leaders.slice(0, 5).map((l) => `<div class="leader-item">
+            ${l.photo_url ? `<img class="avatar" src="${esc(l.photo_url)}"/>` : `<div class="avatar">${esc((l.full_name || 'P').slice(0,2).toUpperCase())}</div>`}
+            <div style="flex:1"><strong>${esc(l.full_name)}</strong><div style="font-size:12px;color:var(--muted)">${esc(posLabel(l.position))} • Gr ${esc(l.grade)}-${esc(l.class_name)}</div></div>
+            <button class="btn btn-outline btn-sm" onclick="downloadSinglePng('${esc(l.leader_id)}')">PNG</button>
+          </div>`).join('') || '<p>No student leaders added yet.</p>'}
+        </div>`;
+    }
+
+    function renderDir() {
+      const all = S.data.leaders;
+      const grades = [...new Set(all.map((l) => l.grade).filter(Boolean))];
+      const classes = [...new Set(all.map((l) => l.class_name).filter(Boolean))];
+      const houses = [...new Set(all.map((l) => l.house).filter(Boolean))];
+
+      const filtered = all.filter((l) => {
+        if (S.q && !(String(l.full_name).toLowerCase().includes(S.q.toLowerCase()) || String(l.admission_no).toLowerCase().includes(S.q.toLowerCase()))) return false;
+        if (S.fGrade && l.grade !== S.fGrade) return false;
+        if (S.fClass && l.class_name !== S.fClass) return false;
+        if (S.fHouse && l.house !== S.fHouse) return false;
+        if (S.fPos && l.position !== S.fPos) return false;
+        return true;
+      });
+
+      document.getElementById('app').innerHTML = `
+        <div class="card">
+          <div class="row" style="margin-bottom:10px">
+            <h2>${esc(t('navDir'))} (${filtered.length})</h2>
+            <button class="btn btn-primary btn-sm" onclick="openLeaderModal(null)">${esc(t('addLeader'))}</button>
+          </div>
+          <input placeholder="${esc(t('searchHint'))}" value="${esc(S.q)}" oninput="S.q=this.value;renderDir()" />
+          <div class="grid grid-2">
+            <select onchange="S.fPos=this.value;renderDir()"><option value="">All Positions</option>${POSITIONS.map((p) => `<option value="${p.key}" ${S.fPos===p.key?'selected':''}>${esc(p[S.lang])}</option>`).join('')}</select>
+            <select onchange="S.fHouse=this.value;renderDir()"><option value="">All Houses</option>${houses.map((h) => `<option value="${esc(h)}" ${S.fHouse===h?'selected':''}>${esc(h)}</option>`).join('')}</select>
+            <select onchange="S.fGrade=this.value;renderDir()"><option value="">All Grades</option>${grades.map((g) => `<option value="${esc(g)}" ${S.fGrade===g?'selected':''}>Grade ${esc(g)}</option>`).join('')}</select>
+            <select onchange="S.fClass=this.value;renderDir()"><option value="">All Classes</option>${classes.map((c) => `<option value="${esc(c)}" ${S.fClass===c?'selected':''}>Class ${esc(c)}</option>`).join('')}</select>
+          </div>
+        </div>
+        ${filtered.map((l) => {
+          const tok = tokenForLeader(l.leader_id);
+          return `<div class="leader-item">
+            ${l.photo_url ? `<img class="avatar" src="${esc(l.photo_url)}"/>` : `<div class="avatar">${esc((l.full_name||'P').slice(0,2).toUpperCase())}</div>`}
+            <div style="flex:1;min-width:160px">
+              <strong>${esc(l.full_name)}</strong>
+              <div style="font-size:12px;color:var(--muted)">${esc(posLabel(l.position))} • ADM ${esc(l.admission_no)} • Gr ${esc(l.grade)}${l.class_name?'-'+esc(l.class_name):''}</div>
+              <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">
+                <span class="pill pill-gold">${esc(l.house||'General')}</span>
+                <span class="pill ${l.status==='ACTIVE'?'':'pill-err'}">${esc(l.status)}</span>
+                <span class="pill ${tok?'':'pill-err'}">${tok?'QR Active':'QR Revoked'}</span>
+              </div>
+            </div>
+            <div class="row">
+              <button class="btn btn-outline btn-sm" onclick="downloadSinglePng('${esc(l.leader_id)}')">PNG</button>
+              <button class="btn btn-outline btn-sm" onclick="downloadSinglePdf('${esc(l.leader_id)}')">PDF</button>
+              <button class="btn btn-outline btn-sm" onclick="openLeaderModal('${esc(l.leader_id)}')">Edit</button>
+              <button class="btn btn-outline btn-sm" onclick="regenQr('${esc(l.leader_id)}')">↻ QR</button>
+              <button class="btn btn-danger btn-sm" onclick="setStatus('${esc(l.leader_id)}','${l.status==='ACTIVE'?'INACTIVE':'ACTIVE'}')">${l.status==='ACTIVE'?'Deactivate':'Activate'}</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteLeader('${esc(l.leader_id)}')">Delete</button>
+            </div>
+          </div>`;
+        }).join('') || '<div class="card"><p>No matching student leaders.</p></div>'}`;
+    }
+
+    function renderCards() {
+      const leaders = S.data.leaders.filter((l) => l.status === 'ACTIVE');
+      const sc = S.data.school;
+      document.getElementById('app').innerHTML = `
+        <div class="card no-print">
+          <div class="row">
+            <h2>${esc(t('navCards'))} (${leaders.length})</h2>
+            <div class="row">
+              <button class="btn btn-primary btn-sm" onclick="downloadAllCardsPdf()">${esc(t('allPdf'))}</button>
+              <button class="btn btn-gold btn-sm" onclick="window.print()">${esc(t('printA4'))}</button>
+            </div>
+          </div>
+          <p>${esc(t('opaqueNote'))}</p>
+        </div>
+        <div class="cards-grid">
+          ${leaders.map((l) => {
+            const tok = tokenForLeader(l.leader_id);
+            return `<div class="id-card">
+              <div class="id-head">
+                ${sc.logo_url ? `<img class="id-logo" src="${esc(sc.logo_url)}"/>` : '<div class="id-logo">PQ</div>'}
+                <div style="font-size:12px;font-weight:800;line-height:1.2">${esc(S.lang==='SI'?sc.name_si:sc.name_en)}</div>
+              </div>
+              <div class="id-body">
+                ${l.photo_url ? `<img class="id-photo" src="${esc(l.photo_url)}"/>` : `<div class="id-photo">${esc((l.full_name||'P').slice(0,1))}</div>`}
+                <strong style="font-size:14px">${esc(l.full_name)}</strong>
+                <span class="pill pill-gold">${esc(posLabel(l.position))}</span>
+                <div style="font-size:11px;color:var(--muted)">ADM ${esc(l.admission_no)} • Gr ${esc(l.grade)}${l.class_name?'-'+esc(l.class_name):''}</div>
+                <div style="font-size:11px;color:var(--primary);font-weight:700">${esc(l.house||'')}</div>
+                <div class="id-qr" data-token="${esc(tok ? tok.secure_token : '')}"></div>
+                <div class="row no-print" style="margin-top:6px">
+                  <button class="btn btn-outline btn-sm" onclick="downloadSinglePng('${esc(l.leader_id)}')">PNG</button>
+                  <button class="btn btn-outline btn-sm" onclick="downloadSinglePdf('${esc(l.leader_id)}')">PDF</button>
+                </div>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>`;
+
+      document.querySelectorAll('.id-qr').forEach((el) => {
+        const tok = el.getAttribute('data-token');
+        if (tok && window.QRCode) new QRCode(el, { text: tok, width: 110, height: 110, correctLevel: QRCode.CorrectLevel.M });
+        else el.innerHTML = '<small style="color:var(--err)">Revoked</small>';
+      });
+    }
+
+    function renderCardCanvas(leader) {
+      return new Promise((resolve) => {
+        const sc = S.data.school;
+        const tok = tokenForLeader(leader.leader_id);
+        const canvas = document.createElement('canvas');
+        canvas.width = 640; canvas.height = 960;
+        const ctx = canvas.getContext('2d');
+        const primary = sc.primary_color || '#0b5d34';
+        const accent = sc.accent_color || '#f5c518';
+
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 640, 960);
+        ctx.fillStyle = primary; ctx.fillRect(0, 0, 640, 175);
+        ctx.fillStyle = accent; ctx.fillRect(0, 175, 640, 14);
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 30px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(S.lang === 'SI' ? (sc.name_si || sc.name_en) : (sc.name_en || sc.name_si), 320, 95);
+        ctx.fillStyle = accent; ctx.font = 'bold 20px sans-serif';
+        ctx.fillText('STUDENT LEADER ID CARD', 320, 136);
+
+        ctx.fillStyle = '#101c15'; ctx.font = 'bold 36px sans-serif';
+        ctx.fillText(leader.full_name, 320, 290);
+        ctx.fillStyle = primary; ctx.font = 'bold 26px sans-serif';
+        ctx.fillText(posLabel(leader.position), 320, 340);
+        ctx.fillStyle = '#506358'; ctx.font = '24px sans-serif';
+        ctx.fillText('ADM ' + leader.admission_no + '  •  Grade ' + leader.grade + (leader.class_name ? '-' + leader.class_name : ''), 320, 385);
+        ctx.fillText(leader.house || '', 320, 422);
+
+        const qrDiv = document.createElement('div');
+        new QRCode(qrDiv, { text: tok ? tok.secure_token : 'REVOKED', width: 320, height: 320, colorDark: primary, colorLight: '#ffffff' });
+        setTimeout(() => {
+          const qrCanvas = qrDiv.querySelector('canvas');
+          if (qrCanvas) ctx.drawImage(qrCanvas, 160, 470, 320, 320);
+          ctx.fillStyle = '#506358'; ctx.font = '18px monospace';
+          ctx.fillText(tok ? tok.secure_token : 'REVOKED', 320, 845);
+          ctx.strokeStyle = primary; ctx.lineWidth = 8; ctx.strokeRect(4, 4, 632, 952);
+          resolve(canvas);
+        }, 80);
+      });
+    }
+
+    async function downloadSinglePng(leaderId) {
+      const l = S.data.leaders.find((x) => x.leader_id === leaderId);
+      if (!l) return;
+      const canvas = await renderCardCanvas(l);
+      const a = document.createElement('a');
+      a.download = 'PrefectQR_' + l.admission_no + '.png';
+      a.href = canvas.toDataURL('image/png');
+      a.click();
+    }
+
+    async function downloadSinglePdf(leaderId) {
+      const l = S.data.leaders.find((x) => x.leader_id === leaderId);
+      if (!l || !window.jspdf) return toast('PDF library loading...');
+      const canvas = await renderCardCanvas(l);
+      const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: [64, 96] });
+      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, 64, 96);
+      pdf.save('PrefectQR_' + l.admission_no + '.pdf');
+    }
+
+    async function downloadAllCardsPdf() {
+      const active = S.data.leaders.filter((l) => l.status === 'ACTIVE');
+      if (!active.length || !window.jspdf) return toast('No active leaders to export.');
+      const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const cols = 3, rows = 3, cardW = 58, cardH = 87, gapX = 9, gapY = 8, marginX = 9, marginY = 10;
+      for (let i = 0; i < active.length; i++) {
+        if (i > 0 && i % (cols * rows) === 0) pdf.addPage();
+        const idx = i % (cols * rows);
+        const col = idx % cols, row = Math.floor(idx / cols);
+        const canvas = await renderCardCanvas(active[i]);
+        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', marginX + col * (cardW + gapX), marginY + row * (cardH + gapY), cardW, cardH);
+      }
+      pdf.save('PrefectQR_All_Cards_A4.pdf');
+      toast('Exported ' + active.length + ' cards to A4 PDF.');
+    }
+
+    function renderScan() {
+      const resHtml = S.scanResult ? (S.scanResult.ok
+        ? `<div class="card" style="border:2px solid var(--primary)">
+            <div class="row" style="justify-content:flex-start;gap:14px">
+              ${S.scanResult.leader.photo_url ? `<img class="avatar" style="width:72px;height:72px" src="${esc(S.scanResult.leader.photo_url)}"/>` : `<div class="avatar" style="width:72px;height:72px">✓</div>`}
+              <div>
+                <h3 style="margin:0">${esc(S.scanResult.leader.full_name)}</h3>
+                <div>${esc(posLabel(S.scanResult.leader.position))}</div>
+                <div style="font-size:12px;color:var(--muted)">ADM ${esc(S.scanResult.leader.admission_no)} • Gr ${esc(S.scanResult.leader.grade)}-${esc(S.scanResult.leader.class_name)} • ${esc(S.scanResult.leader.house)}</div>
+              </div>
+            </div>
+          </div>`
+        : `<div class="card" style="background:var(--err-bg);border-color:var(--err)"><strong style="color:var(--err)">${esc(S.scanResult.message)}</strong></div>`) : '';
+
+      document.getElementById('app').innerHTML = `
+        <div class="card">
+          <h2>${esc(t('navScan'))}</h2>
+          <p>${esc(t('opaqueNote'))}</p>
+          <div class="scanner-box"><video id="qr-vid" playsinline muted></video><div class="scan-frame"></div></div>
+          <div class="row" style="margin-bottom:10px">
+            <button class="btn btn-primary" onclick="startScanner()">Start Camera</button>
+            <button class="btn btn-outline" onclick="stopScanner()">Stop</button>
+          </div>
+          <label class="fl">Manual Token (PQR-...)</label>
+          <div class="row" style="flex-wrap:nowrap">
+            <input id="tok-in" placeholder="PQR-..." style="margin:0;text-transform:uppercase" />
+            <button class="btn btn-primary" onclick="verifyToken(document.getElementById('tok-in').value)">Verify</button>
+          </div>
+        </div>${resHtml}`;
+    }
+
+    async function startScanner() {
+      stopScanner();
+      const vid = document.getElementById('qr-vid');
+      if (!navigator.mediaDevices) return toast('Camera unavailable. Use manual token.');
+      try {
+        S.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        vid.srcObject = S.stream; await vid.play();
+        const detector = 'BarcodeDetector' in window ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
+        const c = document.createElement('canvas'); const cx = c.getContext('2d', { willReadFrequently: true });
+        let last = 0;
+        const tick = async () => {
+          if (!S.stream) return;
+          if (vid.readyState >= 2 && Date.now() - last > 1800) {
+            let val = null;
+            if (detector) {
+              const res = await detector.detect(vid);
+              if (res && res[0]) val = res[0].rawValue;
+            } else if (window.jsQR) {
+              c.width = vid.videoWidth; c.height = vid.videoHeight;
+              cx.drawImage(vid, 0, 0);
+              const q = window.jsQR(cx.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+              if (q) val = q.data;
+            }
+            if (val) { last = Date.now(); verifyToken(val); }
+          }
+          S.raf = requestAnimationFrame(tick);
+        };
+        S.raf = requestAnimationFrame(tick);
+      } catch (e) { toast('Camera permission denied.'); }
+    }
+
+    function stopScanner() {
+      if (S.raf) cancelAnimationFrame(S.raf);
+      if (S.stream) { S.stream.getTracks().forEach((x) => x.stop()); S.stream = null; }
+    }
+
+    async function verifyToken(raw) {
+      try { S.scanResult = await api('apiVerifyQrToken', raw); renderScan(); }
+      catch (e) { toast(e.message); }
+    }
+
+    function renderSettings() {
+      const sc = S.data.school;
+      document.getElementById('app').innerHTML = `
+        <div class="card">
+          <h2>${esc(t('navSet'))}</h2>
+          <label class="fl">${esc(t('schoolSi'))}</label><input id="sc-si" value="${esc(sc.name_si)}" />
+          <label class="fl">${esc(t('schoolEn'))}</label><input id="sc-en" value="${esc(sc.name_en)}" />
+          <label class="fl">${esc(t('logoUpload'))}</label><input id="sc-logo" type="file" accept="image/*" />
+          <div class="grid grid-2">
+            <div><label class="fl">Primary Color</label><input id="sc-p" type="color" value="${esc(sc.primary_color)}" /></div>
+            <div><label class="fl">Accent Color</label><input id="sc-a" type="color" value="${esc(sc.accent_color)}" /></div>
+          </div>
+          <button class="btn btn-primary" style="width:100%" onclick="submitSchool()">${esc(t('save'))}</button>
+        </div>
+        <div class="card">
+          <h3>Audit Logs</h3>
+          ${S.data.auditLogs.slice(0, 20).map((a) => `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:12px">
+            <strong>${esc(a.action)}</strong> — ${esc(a.summary)}
+            <div style="color:var(--muted)">${esc(a.actor_email)} • ${esc(a.created_at)}</div>
+          </div>`).join('') || '<p>No logs yet.</p>'}
+        </div>`;
+    }
+
+    function openLeaderModal(leaderId) {
+      const l = leaderId ? S.data.leaders.find((x) => x.leader_id === leaderId) : null;
+      document.getElementById('modal-root').innerHTML = `<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal">
+        <h3>${l ? 'Edit Student Leader' : t('addLeader')}</h3>
+        <label class="fl">Full Name</label><input id="l-name" value="${esc(l ? l.full_name : '')}" />
+        <label class="fl">Photo (optional)</label><input id="l-photo" type="file" accept="image/*" />
+        <label class="fl">Admission Number</label><input id="l-adm" value="${esc(l ? l.admission_no : '')}" />
+        <div class="grid grid-2">
+          <div><label class="fl">Grade</label><input id="l-gr" value="${esc(l ? l.grade : '12')}" /></div>
+          <div><label class="fl">Class</label><input id="l-cl" value="${esc(l ? l.class_name : 'A')}" /></div>
+        </div>
+        <label class="fl">Position</label>
+        <select id="l-pos">${POSITIONS.map((p) => `<option value="${p.key}" ${l&&l.position===p.key?'selected':''}>${esc(p[S.lang])}</option>`).join('')}</select>
+        <label class="fl">House</label><input id="l-house" value="${esc(l ? l.house : '')}" />
+        <label class="fl">Phone (optional)</label><input id="l-phone" value="${esc(l ? l.phone : '')}" />
+        <label class="fl">Notes (optional)</label><textarea id="l-notes">${esc(l ? l.notes : '')}</textarea>
+        <div class="row">
+          <button class="btn btn-outline" onclick="closeModal()">${esc(t('cancel'))}</button>
+          <button class="btn btn-primary" onclick="saveLeader('${esc(l ? l.leader_id : '')}')">${esc(t('save'))}</button>
+        </div>
+      </div></div>`;
+    }
+    function closeModal() { document.getElementById('modal-root').innerHTML = ''; }
+
+    async function saveLeader(leaderId) {
+      const photo = await readFileBase64('l-photo');
+      try {
+        await api('apiSaveLeader', {
+          leader_id: leaderId,
+          full_name: document.getElementById('l-name').value,
+          photo_base64: photo,
+          admission_no: document.getElementById('l-adm').value,
+          grade: document.getElementById('l-gr').value,
+          class_name: document.getElementById('l-cl').value,
+          position: document.getElementById('l-pos').value,
+          house: document.getElementById('l-house').value,
+          phone: document.getElementById('l-phone').value,
+          notes: document.getElementById('l-notes').value,
+        });
+        closeModal(); toast('Saved student leader & QR card!'); load();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function regenQr(id) {
+      try { await api('apiRegenerateQr', id); toast('New QR token generated!'); load(); } catch (e) { toast(e.message); }
+    }
+    async function setStatus(id, st) {
+      try { await api('apiSetLeaderStatus', id, st); toast('Status updated to ' + st); load(); } catch (e) { toast(e.message); }
+    }
+    async function deleteLeader(id) {
+      if (!confirm('Delete this student leader and revoke their QR code?')) return;
+      try { await api('apiSetLeaderStatus', id, 'DELETED'); toast('Deleted & QR revoked.'); load(); } catch (e) { toast(e.message); }
+    }
+
+    window.addEventListener('load', load);
+  </script>
+</body>
+</html>

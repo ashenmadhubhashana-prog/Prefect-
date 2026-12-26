@@ -1,0 +1,843 @@
+<script>
+  /**
+   * UniGuild — Bilingual Sinhala (default) / English Client Application
+   * QR Code ONLY — Zero NFC. All authorization enforced server-side via Google Apps Script.
+   */
+  const I18N = {
+    SI: {
+      subtitle: 'QR ශිෂ්‍ය නායක සංසද පද්ධතිය',
+      welcome: 'UniGuild වෙත සාදරයෙන් පිළිගනිමු',
+      myGuilds: 'ඔබේ පාසල් සංසද',
+      registerSchool: 'නව පාසලක් ලියාපදිංචි කරන්න',
+      joinByCode: 'කේතයෙන් එක්වන්න (JOIN-XXXXXX)',
+      find: 'සොයන්න',
+      apply: 'අයදුම් කරන්න',
+      superAdmin: 'Super Admin පාලන පුවරුව',
+      approvedSchools: 'අනුමත පාසල්',
+      navHome: 'මුල් පිටුව',
+      navGuild: 'සංසදය',
+      navScan: 'QR ස්කෑන්',
+      navReports: 'වාර්තා',
+      navSettings: 'සැකසුම්',
+      totalMembers: 'මුළු සාමාජිකයන්',
+      present: 'අද පැමිණි',
+      late: 'ප්‍රමාද වූ',
+      absent: 'නොපැමිණි',
+      pendingReq: 'පොරොත්තු අයදුම්',
+      dutiesToday: 'අද රාජකාරි',
+      chartTitle: 'පැමිණීමේ ප්‍රස්තාරය',
+      notices: 'නවතම නිවේදන',
+      houses: 'නිවාස ලකුණු',
+      directory: 'නාමාවලිය',
+      requests: 'අයදුම්පත්',
+      duties: 'රාජකාරි',
+      addPrefect: '+ Prefect',
+      addHouse: '+ නිවාසය',
+      addDuty: '+ රාජකාරිය',
+      addNotice: '+ නිවේදනය',
+      scanTitle: 'QR පැමිණීමේ ස්කෑනරය',
+      opaqueNote: 'QR තුළ පෞද්ගලික තොරතුරු නොමැත (Random Secure Token පමණි).',
+      morning: 'උදෑසන',
+      specialDuty: 'විශේෂ රාජකාරි',
+      startCam: 'කැමරාව අරඹන්න',
+      stopCam: 'නවතන්න',
+      verify: 'තහවුරු කරන්න',
+      queueOffline: 'Offline පෝලිමට',
+      syncNow: 'Sync කරන්න',
+      exportCsv: 'CSV බාගන්න',
+      printCards: 'A4 ID කාඩ් Print',
+      driveBackup: 'Drive Backup',
+      save: 'සුරකින්න',
+      cancel: 'අවලංගු',
+      switchGuild: 'පාසල මාරු',
+    },
+    EN: {
+      subtitle: 'QR Prefects’ Guild Platform',
+      welcome: 'Welcome to UniGuild',
+      myGuilds: 'Your School Guilds',
+      registerSchool: 'Register School Guild',
+      joinByCode: 'Join by Code (JOIN-XXXXXX)',
+      find: 'Find',
+      apply: 'Apply',
+      superAdmin: 'Super Admin Registry',
+      approvedSchools: 'Approved Schools',
+      navHome: 'Home',
+      navGuild: 'Guild',
+      navScan: 'QR Scan',
+      navReports: 'Reports',
+      navSettings: 'Settings',
+      totalMembers: 'Total Members',
+      present: 'Present Today',
+      late: 'Late Today',
+      absent: 'Absent Today',
+      pendingReq: 'Pending Requests',
+      dutiesToday: 'Duties Today',
+      chartTitle: 'Attendance Chart',
+      notices: 'Latest Notices',
+      houses: 'House Points',
+      directory: 'Directory',
+      requests: 'Requests',
+      duties: 'Duties',
+      addPrefect: '+ Prefect',
+      addHouse: '+ House',
+      addDuty: '+ Duty',
+      addNotice: '+ Notice',
+      scanTitle: 'QR Attendance Scanner',
+      opaqueNote: 'Zero personal data inside QR (random secure token only).',
+      morning: 'Morning',
+      specialDuty: 'Special Duty',
+      startCam: 'Start Camera',
+      stopCam: 'Stop Camera',
+      verify: 'Verify & Record',
+      queueOffline: 'Queue Offline',
+      syncNow: 'Sync Now',
+      exportCsv: 'Export CSV',
+      printCards: 'Print A4 Cards',
+      driveBackup: 'Drive Backup',
+      save: 'Save',
+      cancel: 'Cancel',
+      switchGuild: 'Switch School',
+    },
+  };
+
+  const state = {
+    lang: localStorage.getItem('uniguild_lang') || 'SI',
+    data: null,
+    activeGuildId: window.INIT_GUILD_ID || localStorage.getItem('uniguild_active_guild') || '',
+    tab: 'home',
+    guildSubTab: 'directory',
+    scanMode: 'MORNING',
+    selectedDutyId: '',
+    lastScan: null,
+    reportType: 'DAILY',
+    reportData: null,
+    modalHtml: '',
+  };
+
+  const t = (k) => (I18N[state.lang] && I18N[state.lang][k]) || I18N.EN[k] || k;
+  const esc = (s) => String(s === undefined || s === null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+  }
+
+  function callApi(fnName, ...args) {
+    return new Promise((resolve, reject) => {
+      const runner = google.script.run
+        .withSuccessHandler(resolve)
+        .withFailureHandler((err) => reject(new Error(err && err.message ? err.message : String(err))));
+      runner[fnName].apply(runner, args);
+    });
+  }
+
+  function toggleLang() {
+    state.lang = state.lang === 'SI' ? 'EN' : 'SI';
+    localStorage.setItem('uniguild_lang', state.lang);
+    render();
+  }
+
+  async function bootstrap(guildId) {
+    try {
+      const res = await callApi('apiBootstrap', guildId || '');
+      state.data = res;
+      if (res.activeGuild) {
+        state.activeGuildId = res.activeGuild.guild_id;
+        localStorage.setItem('uniguild_active_guild', state.activeGuildId);
+      } else if (guildId && res.guildError) {
+        showToast(res.guildError);
+        state.activeGuildId = '';
+        localStorage.removeItem('uniguild_active_guild');
+      }
+      render();
+    } catch (err) {
+      document.getElementById('app').innerHTML =
+        `<div class="container"><div class="card card-gold"><h2>Google Login Required</h2><p>${esc(err.message)}</p>
+        <p>Google Sites iframe තුළ Login ගැටලු ඇත්නම්, Web App link එක නව browser tab එකකින් විවෘත කරන්න.</p></div></div>`;
+    }
+  }
+
+  function openGuild(gid) {
+    state.tab = 'home';
+    bootstrap(gid);
+  }
+
+  function closeGuild() {
+    UniGuildScanner.stop();
+    state.activeGuildId = '';
+    localStorage.removeItem('uniguild_active_guild');
+    bootstrap('');
+  }
+
+  function canManageAdmin() {
+    if (!state.data) return false;
+    return state.data.isSuperAdmin || ['SCHOOL_ADMIN', 'TEACHER'].indexOf(state.data.activeRole) >= 0;
+  }
+
+  function canScan() {
+    if (!state.data) return false;
+    return canManageAdmin() || ['HEAD_PREFECT', 'DEPUTY_HEAD_PREFECT'].indexOf(state.data.activeRole) >= 0;
+  }
+
+  function render() {
+    const d = state.data;
+    document.getElementById('top-sub').textContent = d && d.activeGuild
+      ? (state.lang === 'SI' ? d.activeGuild.name_si : d.activeGuild.name_en)
+      : t('subtitle');
+    document.getElementById('lang-btn').textContent = state.lang === 'SI' ? 'English' : 'සිංහල';
+
+    if (!d) return;
+    const nav = document.getElementById('bottom-nav');
+    if (!d.activeGuild) {
+      nav.classList.add('hidden');
+      renderPicker();
+    } else {
+      nav.classList.remove('hidden');
+      nav.innerHTML = [
+        ['home', t('navHome'), '🏠'],
+        ['guild', t('navGuild'), '👥'],
+        ['scan', t('navScan'), '📷'],
+        ['reports', t('navReports'), '📊'],
+        ['settings', t('navSettings'), '⚙️'],
+      ].map(([k, lbl, ico]) =>
+        `<button class="nav-btn ${state.tab === k ? 'active' : ''}" onclick="switchTab('${k}')"><span>${ico}</span><span>${esc(lbl)}</span></button>`
+      ).join('');
+
+      if (state.tab === 'home') renderHome();
+      else if (state.tab === 'guild') renderGuildHub();
+      else if (state.tab === 'scan') renderScanner();
+      else if (state.tab === 'reports') renderReports();
+      else if (state.tab === 'settings') renderSettings();
+    }
+  }
+
+  function switchTab(tab) {
+    if (state.tab === 'scan' && tab !== 'scan') UniGuildScanner.stop();
+    state.tab = tab;
+    render();
+    if (tab === 'reports') loadReport(state.reportType);
+  }
+
+  function renderPicker() {
+    const d = state.data;
+    let html = `<div class="container">
+      <div class="card card-emerald">
+        <h2>${esc(t('welcome'))}</h2>
+        <p style="color:rgba(255,255,255,0.9)">${esc(d.email)} • ${d.activeGuildCount}/${d.maxGuilds} Active Guilds</p>
+        <div class="row" style="margin-top:8px">
+          <button class="btn btn-gold" onclick="openRegisterModal()">${esc(t('registerSchool'))}</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>${esc(t('joinByCode'))}</h3>
+        <div class="row" style="flex-wrap:nowrap">
+          <input id="code-inp" placeholder="JOIN-XXXXXX" value="${esc(window.INIT_JOIN_CODE || '')}" style="margin:0;text-transform:uppercase" />
+          <button class="btn btn-primary" onclick="lookupCode()">${esc(t('find'))}</button>
+        </div>
+        <div id="code-result" style="margin-top:8px"></div>
+      </div>
+
+      <div class="card">
+        <h3>${esc(t('myGuilds'))}</h3>
+        ${d.memberships.length === 0 ? '<p>No active school memberships yet.</p>' : d.memberships.map((m) => `
+          <div class="list-item">
+            <div>
+              <strong>${esc(state.lang === 'SI' ? (m.guild_name_si || m.guild_name_en) : m.guild_name_en)}</strong>
+              <div style="font-size:12px;color:var(--muted)">${esc(m.role)} • ${esc(m.guild_status)}</div>
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="openGuild('${esc(m.guild_id)}')">Open</button>
+          </div>
+        `).join('')}
+      </div>`;
+
+    if (d.isSuperAdmin) {
+      html += `<div class="card card-gold">
+        <h3>${esc(t('superAdmin'))} (${d.activeGuildCount}/${d.maxGuilds})</h3>
+        ${d.allGuilds.map((g) => `
+          <div class="list-item">
+            <div>
+              <strong>${esc(state.lang === 'SI' ? (g.name_si || g.name_en) : g.name_en)}</strong>
+              <div style="font-size:11px;color:var(--muted)">${esc(g.reg_number)} • ${esc(g.join_code)} • ${esc(g.admin_email)}</div>
+            </div>
+            <div class="row">
+              <span class="pill ${g.status === 'APPROVED' ? '' : 'pill-gold'}">${esc(g.status)}</span>
+              ${g.status !== 'APPROVED'
+                ? `<button class="btn btn-primary btn-sm" onclick="setGuildStatus('${esc(g.guild_id)}','APPROVED')">Approve</button>`
+                : `<button class="btn btn-danger btn-sm" onclick="setGuildStatus('${esc(g.guild_id)}','SUSPENDED')">Suspend</button>`}
+            </div>
+          </div>
+        `).join('')}
+      </div>`;
+    }
+
+    html += `<div class="card">
+      <h3>${esc(t('approvedSchools'))}</h3>
+      ${d.approvedGuilds.length === 0 ? '<p>No approved schools yet.</p>' : d.approvedGuilds.map((g) => `
+        <div class="list-item">
+          <div>
+            <strong>${esc(state.lang === 'SI' ? (g.name_si || g.name_en) : g.name_en)}</strong>
+            <div style="font-size:11px;color:var(--muted)">${esc(g.reg_number)} • ${esc(g.join_code)}</div>
+          </div>
+          <button class="btn btn-outline btn-sm" onclick="openApplyModal('${esc(g.guild_id)}','${esc(g.name_en)}')">${esc(t('apply'))}</button>
+        </div>
+      `).join('')}
+    </div></div>`;
+
+    document.getElementById('app').innerHTML = html;
+  }
+
+  function renderHome() {
+    const d = state.data;
+    const g = d.activeGuild;
+    const s = d.dashboard;
+    const maxVal = Math.max(s.total_members, s.present_today, s.late_today, s.absent_today, 1);
+
+    document.getElementById('app').innerHTML = `<div class="container">
+      <div class="card card-emerald">
+        <div class="row">
+          <div>
+            <h2 style="margin-bottom:2px">${esc(state.lang === 'SI' ? (g.name_si || g.name_en) : g.name_en)}</h2>
+            <div style="font-size:12px;opacity:0.9">${esc(d.activeRole)} • ${esc(g.join_code)} • Cutoff ${esc(g.morning_cutoff)}</div>
+          </div>
+          <button class="btn btn-gold btn-sm" onclick="closeGuild()">${esc(t('switchGuild'))}</button>
+        </div>
+      </div>
+
+      <div class="grid grid-3" style="margin-bottom:12px">
+        <div class="kpi"><div class="kpi-val">${s.total_members}</div><div class="kpi-lbl">${esc(t('totalMembers'))}</div></div>
+        <div class="kpi"><div class="kpi-val">${s.present_today}</div><div class="kpi-lbl">${esc(t('present'))}</div></div>
+        <div class="kpi kpi-warn"><div class="kpi-val">${s.late_today}</div><div class="kpi-lbl">${esc(t('late'))}</div></div>
+        <div class="kpi kpi-err"><div class="kpi-val">${s.absent_today}</div><div class="kpi-lbl">${esc(t('absent'))}</div></div>
+        <div class="kpi"><div class="kpi-val">${s.pending_requests}</div><div class="kpi-lbl">${esc(t('pendingReq'))}</div></div>
+        <div class="kpi"><div class="kpi-val">${s.duties_today}</div><div class="kpi-lbl">${esc(t('dutiesToday'))}</div></div>
+      </div>
+
+      <div class="card">
+        <h3>${esc(t('chartTitle'))} (${esc(s.date_key)})</h3>
+        <div class="chart-bars">
+          <div class="chart-col">
+            <div class="chart-bar-wrap"><div class="chart-bar" style="height:${Math.max(5, Math.round((s.present_today/maxVal)*100))}%;background:#0b5d34"></div></div>
+            <strong style="font-size:12px">${s.present_today}</strong><span style="font-size:11px;color:var(--muted)">${esc(t('present'))}</span>
+          </div>
+          <div class="chart-col">
+            <div class="chart-bar-wrap"><div class="chart-bar" style="height:${Math.max(5, Math.round((s.late_today/maxVal)*100))}%;background:#c98a00"></div></div>
+            <strong style="font-size:12px">${s.late_today}</strong><span style="font-size:11px;color:var(--muted)">${esc(t('late'))}</span>
+          </div>
+          <div class="chart-col">
+            <div class="chart-bar-wrap"><div class="chart-bar" style="height:${Math.max(5, Math.round((s.absent_today/maxVal)*100))}%;background:#b3261e"></div></div>
+            <strong style="font-size:12px">${s.absent_today}</strong><span style="font-size:11px;color:var(--muted)">${esc(t('absent'))}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-2">
+        <div class="card">
+          <h3>${esc(t('houses'))}</h3>
+          ${s.houses.length === 0 ? '<p>No houses yet.</p>' : s.houses.map((h) => `
+            <div class="row" style="padding:6px 0;border-bottom:1px solid var(--border)">
+              <strong>${esc(state.lang === 'SI' ? (h.name_si || h.name_en) : h.name_en)}</strong>
+              <span class="pill pill-gold">${h.points} pts</span>
+            </div>`).join('')}
+        </div>
+        <div class="card">
+          <h3>${esc(t('notices'))}</h3>
+          ${s.latest_notices.length === 0 ? '<p>No notices yet.</p>' : s.latest_notices.map((n) => `
+            <div style="padding:6px 0;border-bottom:1px solid var(--border)">
+              <strong>${esc(state.lang === 'SI' ? (n.title_si || n.title_en) : n.title_en)}</strong>
+              <div style="font-size:12px;color:var(--muted)">${esc(state.lang === 'SI' ? (n.body_si || n.body_en) : n.body_en)}</div>
+            </div>`).join('')}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function renderGuildHub() {
+    const d = state.data;
+    const sub = state.guildSubTab;
+    let body = '';
+    if (sub === 'directory') {
+      body = `<div class="row" style="margin-bottom:10px">
+          <h3>${esc(t('directory'))} (${d.members.length})</h3>
+          ${canManageAdmin() ? `<button class="btn btn-primary btn-sm" onclick="openMemberModal()">${esc(t('addPrefect'))}</button>` : ''}
+        </div>` + (d.members.length === 0 ? '<p>No members yet.</p>' : d.members.map((m) => {
+          const card = (d.cards || []).find((c) => c.card_id === m.qr_card_id);
+          return `<div class="list-item">
+            <div>
+              <strong>${esc(state.lang === 'SI' ? (m.full_name_si || m.full_name_en) : m.full_name_en)}</strong>
+              <div style="font-size:12px;color:var(--muted)">${esc(m.role)} • ADM ${esc(m.admission_no)} • Gr ${esc(m.grade)}${m.class_name ? '-' + esc(m.class_name) : ''} • ${esc(m.house_name || 'General')}</div>
+            </div>
+            <div class="row">
+              <span class="pill pill-gold">${m.points} pts</span>
+              ${card && canManageAdmin() ? `<button class="btn btn-outline btn-sm" onclick="rotateCard('${esc(m.member_id)}')">Rotate QR</button>` : ''}
+              ${card && canManageAdmin() ? `<button class="btn btn-danger btn-sm" onclick="toggleRevokeCard('${esc(card.card_id)}',${card.status === 'ACTIVE'})">${card.status === 'ACTIVE' ? 'Revoke' : 'Restore'}</button>` : ''}
+            </div>
+          </div>`;
+        }).join(''));
+    } else if (sub === 'requests') {
+      body = `<h3>${esc(t('requests'))}</h3>` + (d.requests.length === 0 ? '<p>No join requests.</p>' : d.requests.map((r) => `
+        <div class="list-item">
+          <div>
+            <strong>${esc(r.full_name_si || r.full_name_en)}</strong>
+            <div style="font-size:12px;color:var(--muted)">ADM ${esc(r.admission_no)} • Gr ${esc(r.grade)}-${esc(r.class_name)} • ${esc(r.applicant_email)}</div>
+          </div>
+          <div class="row">
+            <span class="pill ${r.status === 'PENDING' ? 'pill-gold' : ''}">${esc(r.status)}</span>
+            ${r.status === 'PENDING' && canManageAdmin() ? `
+              <button class="btn btn-primary btn-sm" onclick="reviewReq('${esc(r.request_id)}',true)">Approve</button>
+              <button class="btn btn-danger btn-sm" onclick="reviewReq('${esc(r.request_id)}',false)">Reject</button>
+            ` : ''}
+          </div>
+        </div>`).join(''));
+    } else if (sub === 'houses') {
+      body = `<div class="row" style="margin-bottom:10px">
+          <h3>${esc(t('houses'))}</h3>
+          ${canManageAdmin() ? `<button class="btn btn-primary btn-sm" onclick="openHouseModal()">${esc(t('addHouse'))}</button>` : ''}
+        </div>` + d.houses.map((h) => `
+          <div class="list-item">
+            <div><strong>${esc(state.lang === 'SI' ? (h.name_si || h.name_en) : h.name_en)}</strong>
+            <div style="font-size:12px;color:var(--muted)">${esc(h.captain_name)}</div></div>
+            <div class="row">
+              <span class="pill pill-gold">${h.points} pts</span>
+              ${canScan() ? `<button class="btn btn-outline btn-sm" onclick="openPointsModal('${esc(h.house_id)}','${esc(h.name_en)}')">± Pts</button>` : ''}
+            </div>
+          </div>`).join('');
+    } else if (sub === 'duties') {
+      body = `<div class="row" style="margin-bottom:10px">
+          <h3>${esc(t('duties'))}</h3>
+          ${canScan() ? `<button class="btn btn-primary btn-sm" onclick="openDutyModal()">${esc(t('addDuty'))}</button>` : ''}
+        </div>` + d.duties.map((du) => `
+          <div class="list-item">
+            <div><strong>${esc(state.lang === 'SI' ? (du.title_si || du.title_en) : du.title_en)}</strong>
+            <div style="font-size:12px;color:var(--muted)">${esc(du.location)} • ${esc(du.duty_date)} (${esc(du.start_time)}–${esc(du.end_time)})</div></div>
+            <span class="pill">${esc(du.duty_type)}</span>
+          </div>`).join('');
+    }
+
+    document.getElementById('app').innerHTML = `<div class="container">
+      <div class="chips">
+        ${[['directory', t('directory')], ['requests', t('requests')], ['houses', t('houses')], ['duties', t('duties')]].map(([k, l]) =>
+          `<button class="chip ${sub === k ? 'active' : ''}" onclick="state.guildSubTab='${k}';renderGuildHub()">${esc(l)}</button>`).join('')}
+      </div>
+      <div class="card">${body}</div>
+    </div>`;
+  }
+
+  function renderScanner() {
+    const d = state.data;
+    const queue = UniGuildScanner.loadQueue().filter((ev) => ev.guild_id === d.activeGuild.guild_id);
+    const scanBanner = state.lastScan ? `<div class="banner ${state.lastScan.level === 'SUCCESS' ? 'banner-ok' : (state.lastScan.level === 'WARNING' ? 'banner-warn' : 'banner-err')}">
+      ${state.lastScan.member_name ? `<strong>${esc(state.lastScan.member_name)}</strong> — ` : ''}${esc(state.lastScan.message)}
+    </div>` : '';
+
+    document.getElementById('app').innerHTML = `<div class="container">
+      <div class="card">
+        <h2>${esc(t('scanTitle'))}</h2>
+        <div class="banner banner-ok" style="font-size:12px">🛡️ ${esc(t('opaqueNote'))}</div>
+        <div class="chips">
+          <button class="chip ${state.scanMode === 'MORNING' ? 'active' : ''}" onclick="state.scanMode='MORNING';renderScanner()">${esc(t('morning'))}</button>
+          <button class="chip ${state.scanMode === 'SPECIAL_DUTY' ? 'active' : ''}" onclick="state.scanMode='SPECIAL_DUTY';renderScanner()">${esc(t('specialDuty'))}</button>
+        </div>
+        ${state.scanMode === 'SPECIAL_DUTY' ? `
+          <label class="field-lbl">Select Duty</label>
+          <select onchange="state.selectedDutyId=this.value">
+            <option value="">-- Choose Duty --</option>
+            ${d.duties.map((du) => `<option value="${esc(du.duty_id)}" ${state.selectedDutyId === du.duty_id ? 'selected' : ''}>${esc(du.title_si || du.title_en)} (${esc(du.duty_date)})</option>`).join('')}
+          </select>` : ''}
+        <div class="scanner-wrap">
+          <video id="qr-video" playsinline muted></video>
+          <div class="scanner-frame"></div>
+        </div>
+        <div class="row" style="margin-bottom:10px">
+          <button class="btn btn-primary" onclick="startQrCam()">${esc(t('startCam'))}</button>
+          <button class="btn btn-outline" onclick="UniGuildScanner.stop()">${esc(t('stopCam'))}</button>
+        </div>
+        <label class="field-lbl">Manual Secure QR Token (UGT-...)</label>
+        <input id="manual-token" placeholder="UGT-..." style="text-transform:uppercase" />
+        <div class="row">
+          <button class="btn btn-primary" style="flex:1" onclick="submitScan(document.getElementById('manual-token').value,'MANUAL')">${esc(t('verify'))}</button>
+          <button class="btn btn-outline" onclick="queueOfflineToken(document.getElementById('manual-token').value)">${esc(t('queueOffline'))}</button>
+        </div>
+      </div>
+      ${scanBanner}
+      <div class="card card-gold">
+        <div class="row">
+          <div><strong>Offline Queue</strong><div style="font-size:12px;color:var(--muted)">${queue.length} pending scans</div></div>
+          <button class="btn btn-primary btn-sm" ${queue.length === 0 ? 'disabled' : ''} onclick="syncOffline()">${esc(t('syncNow'))}</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function startQrCam() {
+    const vid = document.getElementById('qr-video');
+    UniGuildScanner.start(vid, (tok) => submitScan(tok, 'QR'), (err) => showToast(err));
+  }
+
+  async function submitScan(rawToken, source) {
+    const clean = String(rawToken || '').trim().toUpperCase();
+    if (!clean) return;
+    try {
+      const res = await callApi('apiVerifyQrScan', {
+        guild_id: state.activeGuildId,
+        token: clean,
+        mode: state.scanMode,
+        duty_id: state.selectedDutyId,
+        source: source,
+      });
+      state.lastScan = res;
+      if (state.tab === 'scan') renderScanner();
+    } catch (err) {
+      // Offer offline fallback gracefully
+      state.lastScan = { level: 'ERROR', message: err.message };
+      if (state.tab === 'scan') renderScanner();
+    }
+  }
+
+  function queueOfflineToken(tok) {
+    const ok = UniGuildScanner.enqueueOffline(state.activeGuildId, tok, state.scanMode, state.selectedDutyId);
+    showToast(ok ? 'Queued offline for safe sync.' : 'Duplicate offline scan blocked.');
+    renderScanner();
+  }
+
+  async function syncOffline() {
+    const queue = UniGuildScanner.loadQueue().filter((ev) => ev.guild_id === state.activeGuildId);
+    if (queue.length === 0) return;
+    try {
+      const res = await callApi('apiSyncOfflineScans', state.activeGuildId, queue);
+      UniGuildScanner.clearGuildQueue(state.activeGuildId);
+      showToast('Synced ' + res.results.length + ' offline scans.');
+      renderScanner();
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
+  function renderReports() {
+    const d = state.data;
+    const types = ['DAILY', 'MONTHLY', 'LATE', 'INDIVIDUAL', 'HOUSES', 'DUTIES', 'AUDIT', 'CARDS'];
+    let content = '';
+    if (state.reportType === 'CARDS') {
+      content = `<div class="no-print row" style="margin-bottom:10px">
+          <button class="btn btn-primary" onclick="window.print()">${esc(t('printCards'))}</button>
+        </div>
+        <div class="qr-card-grid" id="cards-grid">
+          ${d.members.map((m) => {
+            const c = (d.cards || []).find((x) => x.card_id === m.qr_card_id && x.status === 'ACTIVE');
+            return `<div class="id-card">
+              <div class="id-card-head"><div class="sc-name">${esc(state.lang === 'SI' ? (d.activeGuild.name_si || d.activeGuild.name_en) : d.activeGuild.name_en)}</div></div>
+              <div class="id-card-body">
+                <div class="id-card-qr" data-token="${esc(c ? c.secure_token : '')}"></div>
+                <div class="mem-name">${esc(m.full_name_si || m.full_name_en)}</div>
+                <div class="mem-meta">${esc(m.role)} • Gr ${esc(m.grade)}${m.class_name ? '-' + esc(m.class_name) : ''}</div>
+                <div class="mem-meta">ADM ${esc(m.admission_no)} • ${esc(m.house_name || '')}</div>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>`;
+    } else if (state.reportData) {
+      content = `<div class="table-wrap"><table><thead><tr>${state.reportData.headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+        <tbody>${state.reportData.rows.length === 0 ? `<tr><td colspan="${state.reportData.headers.length}">No records yet.</td></tr>`
+          : state.reportData.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    } else {
+      content = '<p>Loading report...</p>';
+    }
+
+    document.getElementById('app').innerHTML = `<div class="container">
+      <div class="chips no-print">${types.map((rt) =>
+        `<button class="chip ${state.reportType === rt ? 'active' : ''}" onclick="selectReport('${rt}')">${rt}</button>`).join('')}</div>
+      <div class="card">
+        <div class="row no-print" style="margin-bottom:10px">
+          <h3>${esc(state.reportType)} Report</h3>
+          <div class="row">
+            ${state.reportType !== 'CARDS' ? `<button class="btn btn-outline btn-sm" onclick="downloadCsv()">${esc(t('exportCsv'))}</button>` : ''}
+            ${canManageAdmin() ? `<button class="btn btn-gold btn-sm" onclick="backupDrive()">${esc(t('driveBackup'))}</button>` : ''}
+          </div>
+        </div>
+        ${content}
+      </div>
+    </div>`;
+
+    if (state.reportType === 'CARDS' && window.QRCode) {
+      document.querySelectorAll('.id-card-qr').forEach((el) => {
+        const tok = el.getAttribute('data-token');
+        if (tok) new QRCode(el, { text: tok, width: 112, height: 112, correctLevel: QRCode.CorrectLevel.M });
+        else el.innerHTML = '<small style="color:var(--error)">Revoked</small>';
+      });
+    }
+  }
+
+  function selectReport(rt) {
+    state.reportType = rt;
+    if (rt === 'CARDS') renderReports();
+    else loadReport(rt);
+  }
+
+  async function loadReport(rt) {
+    if (rt === 'CARDS') return renderReports();
+    try {
+      const res = await callApi('apiGetReport', state.activeGuildId, rt, {});
+      state.reportData = res.report;
+      renderReports();
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+
+  async function downloadCsv() {
+    try {
+      const res = await callApi('apiExportCsv', state.activeGuildId, state.reportType, {});
+      const blob = new Blob([res.csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = res.filename; a.click();
+      URL.revokeObjectURL(url);
+      showToast('CSV downloaded.');
+    } catch (err) { showToast(err.message); }
+  }
+
+  async function backupDrive() {
+    try {
+      const res = await callApi('apiBackupToDrive', state.activeGuildId);
+      showToast('Saved to Drive: ' + res.fileName);
+    } catch (err) { showToast(err.message); }
+  }
+
+  function renderSettings() {
+    const g = state.data.activeGuild;
+    document.getElementById('app').innerHTML = `<div class="container">
+      <div class="card">
+        <h2>${esc(t('navSettings'))}</h2>
+        <p>Join Code: <strong>${esc(g.join_code)}</strong> • Guild ID: <code>${esc(g.guild_id)}</code></p>
+        ${canManageAdmin() ? `
+          <label class="field-lbl">School Name (SI)</label><input id="set-nsi" value="${esc(g.name_si)}" />
+          <label class="field-lbl">School Name (EN)</label><input id="set-nen" value="${esc(g.name_en)}" />
+          <label class="field-lbl">Morning Cutoff (HH:MM)</label><input id="set-cut" value="${esc(g.morning_cutoff)}" />
+          <button class="btn btn-primary btn-block" onclick="saveSettings()">${esc(t('save'))}</button>
+          <div style="height:12px"></div>
+          <button class="btn btn-outline btn-block" onclick="openNoticeModal()">${esc(t('addNotice'))}</button>
+        ` : '<p>Only School Admin or Teacher can update school settings.</p>'}
+      </div>
+    </div>`;
+  }
+
+  // Modal helpers
+  function openModal(html) {
+    document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop" onclick="if(event.target===this)closeModal()"><div class="modal">${html}</div></div>`;
+  }
+  function closeModal() { document.getElementById('modal-root').innerHTML = ''; }
+
+  function openRegisterModal() {
+    openModal(`<h3>${esc(t('registerSchool'))}</h3>
+      <label class="field-lbl">School Name (SI)</label><input id="rg-nsi" />
+      <label class="field-lbl">School Name (EN)</label><input id="rg-nen" />
+      <label class="field-lbl">Official Reg. No</label><input id="rg-reg" />
+      <label class="field-lbl">Admin Name</label><input id="rg-adm" />
+      <label class="field-lbl">Morning Cutoff (HH:MM)</label><input id="rg-cut" value="07:30" />
+      <div class="row"><button class="btn btn-outline" onclick="closeModal()">${esc(t('cancel'))}</button>
+      <button class="btn btn-primary" onclick="submitRegisterSchool()">${esc(t('save'))}</button></div>`);
+  }
+  async function submitRegisterSchool() {
+    try {
+      const res = await callApi('apiRegisterGuild', {
+        name_si: document.getElementById('rg-nsi').value,
+        name_en: document.getElementById('rg-nen').value,
+        reg_number: document.getElementById('rg-reg').value,
+        admin_name: document.getElementById('rg-adm').value,
+        morning_cutoff: document.getElementById('rg-cut').value,
+      });
+      closeModal();
+      showToast('Registered! Join Code: ' + res.guild.join_code);
+      bootstrap('');
+    } catch (err) { showToast(err.message); }
+  }
+
+  async function lookupCode() {
+    const code = document.getElementById('code-inp').value;
+    try {
+      const res = await callApi('apiLookupJoinCode', code);
+      const box = document.getElementById('code-result');
+      if (!res.guild) box.innerHTML = '<div class="banner banner-err">No school found for this code.</div>';
+      else box.innerHTML = `<div class="banner banner-ok row"><span>${esc(res.guild.name_si || res.guild.name_en)} (${esc(res.guild.status)})</span>
+        ${res.guild.status === 'APPROVED' ? `<button class="btn btn-primary btn-sm" onclick="openApplyModal('${esc(res.guild.guild_id)}','${esc(res.guild.name_en)}')">${esc(t('apply'))}</button>` : ''}</div>`;
+    } catch (err) { showToast(err.message); }
+  }
+
+  function openApplyModal(guildId, gName) {
+    openModal(`<h3>${esc(t('apply'))}: ${esc(gName)}</h3>
+      <label class="field-lbl">Admission No</label><input id="ap-adm" />
+      <label class="field-lbl">Full Name (SI)</label><input id="ap-nsi" />
+      <label class="field-lbl">Full Name (EN)</label><input id="ap-nen" />
+      <div class="grid grid-2"><div><label class="field-lbl">Grade</label><input id="ap-gr" value="12" /></div>
+      <div><label class="field-lbl">Class</label><input id="ap-cl" value="A" /></div></div>
+      <label class="field-lbl">House</label><input id="ap-hs" />
+      <div class="row"><button class="btn btn-outline" onclick="closeModal()">${esc(t('cancel'))}</button>
+      <button class="btn btn-primary" onclick="submitApply('${esc(guildId)}')">${esc(t('save'))}</button></div>`);
+  }
+  async function submitApply(guildId) {
+    try {
+      await callApi('apiSubmitJoinRequest', {
+        guild_id: guildId,
+        admission_no: document.getElementById('ap-adm').value,
+        full_name_si: document.getElementById('ap-nsi').value,
+        full_name_en: document.getElementById('ap-nen').value,
+        grade: document.getElementById('ap-gr').value,
+        class_name: document.getElementById('ap-cl').value,
+        house_name: document.getElementById('ap-hs').value,
+      });
+      closeModal(); showToast('Join request submitted!');
+    } catch (err) { showToast(err.message); }
+  }
+
+  async function setGuildStatus(gid, st) {
+    try { await callApi('apiSetGuildStatus', gid, st); showToast('Updated to ' + st); bootstrap(''); }
+    catch (err) { showToast(err.message); }
+  }
+
+  function openMemberModal() {
+    openModal(`<h3>${esc(t('addPrefect'))}</h3>
+      <label class="field-lbl">Admission No</label><input id="mb-adm" />
+      <label class="field-lbl">Full Name (SI)</label><input id="mb-nsi" />
+      <label class="field-lbl">Full Name (EN)</label><input id="mb-nen" />
+      <div class="grid grid-2"><div><label class="field-lbl">Grade</label><input id="mb-gr" value="12" /></div>
+      <div><label class="field-lbl">Class</label><input id="mb-cl" value="A" /></div></div>
+      <label class="field-lbl">Role</label>
+      <select id="mb-role">
+        <option value="PREFECT">PREFECT</option>
+        <option value="DEPUTY_HEAD_PREFECT">DEPUTY_HEAD_PREFECT</option>
+        <option value="HEAD_PREFECT">HEAD_PREFECT</option>
+        <option value="TEACHER">TEACHER</option>
+        <option value="SCHOOL_ADMIN">SCHOOL_ADMIN</option>
+      </select>
+      <label class="field-lbl">House</label><input id="mb-hs" />
+      <label class="field-lbl">Google Email (optional)</label><input id="mb-em" />
+      <div class="row"><button class="btn btn-outline" onclick="closeModal()">${esc(t('cancel'))}</button>
+      <button class="btn btn-primary" onclick="submitMember()">${esc(t('save'))}</button></div>`);
+  }
+  async function submitMember() {
+    try {
+      await callApi('apiSaveMember', state.activeGuildId, {
+        admission_no: document.getElementById('mb-adm').value,
+        full_name_si: document.getElementById('mb-nsi').value,
+        full_name_en: document.getElementById('mb-nen').value,
+        grade: document.getElementById('mb-gr').value,
+        class_name: document.getElementById('mb-cl').value,
+        role: document.getElementById('mb-role').value,
+        house_name: document.getElementById('mb-hs').value,
+        email: document.getElementById('mb-em').value,
+      });
+      closeModal(); showToast('Prefect saved & opaque QR issued.'); bootstrap(state.activeGuildId);
+    } catch (err) { showToast(err.message); }
+  }
+
+  async function reviewReq(rid, approve) {
+    try { await callApi('apiReviewJoinRequest', state.activeGuildId, rid, approve); showToast(approve ? 'Approved!' : 'Rejected'); bootstrap(state.activeGuildId); }
+    catch (err) { showToast(err.message); }
+  }
+  async function rotateCard(mid) {
+    try { await callApi('apiRotateCard', state.activeGuildId, mid); showToast('New opaque QR token issued.'); bootstrap(state.activeGuildId); }
+    catch (err) { showToast(err.message); }
+  }
+  async function toggleRevokeCard(cid, revoke) {
+    try { await callApi('apiRevokeCard', state.activeGuildId, cid, revoke); showToast(revoke ? 'Card revoked.' : 'Card restored.'); bootstrap(state.activeGuildId); }
+    catch (err) { showToast(err.message); }
+  }
+
+  function openHouseModal() {
+    openModal(`<h3>${esc(t('addHouse'))}</h3>
+      <label class="field-lbl">House Name (SI)</label><input id="hs-nsi" />
+      <label class="field-lbl">House Name (EN)</label><input id="hs-nen" />
+      <label class="field-lbl">Captain</label><input id="hs-cap" />
+      <div class="row"><button class="btn btn-outline" onclick="closeModal()">${esc(t('cancel'))}</button>
+      <button class="btn btn-primary" onclick="submitHouse()">${esc(t('save'))}</button></div>`);
+  }
+  async function submitHouse() {
+    try {
+      await callApi('apiSaveHouse', state.activeGuildId, {
+        name_si: document.getElementById('hs-nsi').value,
+        name_en: document.getElementById('hs-nen').value,
+        captain_name: document.getElementById('hs-cap').value,
+      });
+      closeModal(); bootstrap(state.activeGuildId);
+    } catch (err) { showToast(err.message); }
+  }
+
+  function openPointsModal(hid, name) {
+    openModal(`<h3>Points: ${esc(name)}</h3>
+      <label class="field-lbl">Points (+ / -)</label><input id="pt-d" type="number" value="10" />
+      <label class="field-lbl">Reason (Audited)</label><input id="pt-r" />
+      <div class="row"><button class="btn btn-outline" onclick="closeModal()">${esc(t('cancel'))}</button>
+      <button class="btn btn-primary" onclick="submitPoints('${esc(hid)}')">${esc(t('save'))}</button></div>`);
+  }
+  async function submitPoints(hid) {
+    try {
+      await callApi('apiAdjustHousePoints', state.activeGuildId, hid, '', document.getElementById('pt-d').value, document.getElementById('pt-r').value);
+      closeModal(); showToast('Points updated & audited.'); bootstrap(state.activeGuildId);
+    } catch (err) { showToast(err.message); }
+  }
+
+  function openDutyModal() {
+    openModal(`<h3>${esc(t('addDuty'))}</h3>
+      <label class="field-lbl">Title (SI)</label><input id="dt-tsi" />
+      <label class="field-lbl">Title (EN)</label><input id="dt-ten" />
+      <label class="field-lbl">Location</label><input id="dt-loc" value="Main Gate" />
+      <label class="field-lbl">Date (YYYY-MM-DD)</label><input id="dt-date" value="${new Date().toISOString().slice(0,10)}" />
+      <div class="grid grid-2"><div><label class="field-lbl">Start</label><input id="dt-st" value="07:00" /></div>
+      <div><label class="field-lbl">End</label><input id="dt-en" value="08:30" /></div></div>
+      <div class="row"><button class="btn btn-outline" onclick="closeModal()">${esc(t('cancel'))}</button>
+      <button class="btn btn-primary" onclick="submitDuty()">${esc(t('save'))}</button></div>`);
+  }
+  async function submitDuty() {
+    try {
+      await callApi('apiSaveDuty', state.activeGuildId, {
+        title_si: document.getElementById('dt-tsi').value,
+        title_en: document.getElementById('dt-ten').value,
+        location: document.getElementById('dt-loc').value,
+        duty_date: document.getElementById('dt-date').value,
+        start_time: document.getElementById('dt-st').value,
+        end_time: document.getElementById('dt-en').value,
+        duty_type: 'SPECIAL',
+      });
+      closeModal(); bootstrap(state.activeGuildId);
+    } catch (err) { showToast(err.message); }
+  }
+
+  function openNoticeModal() {
+    openModal(`<h3>${esc(t('addNotice'))}</h3>
+      <label class="field-lbl">Title (SI)</label><input id="nt-tsi" />
+      <label class="field-lbl">Title (EN)</label><input id="nt-ten" />
+      <label class="field-lbl">Body (SI)</label><textarea id="nt-bsi"></textarea>
+      <label class="field-lbl">Body (EN)</label><textarea id="nt-ben"></textarea>
+      <div class="row"><button class="btn btn-outline" onclick="closeModal()">${esc(t('cancel'))}</button>
+      <button class="btn btn-primary" onclick="submitNotice()">${esc(t('save'))}</button></div>`);
+  }
+  async function submitNotice() {
+    try {
+      await callApi('apiSaveNotice', state.activeGuildId, {
+        title_si: document.getElementById('nt-tsi').value,
+        title_en: document.getElementById('nt-ten').value,
+        body_si: document.getElementById('nt-bsi').value,
+        body_en: document.getElementById('nt-ben').value,
+      });
+      closeModal(); bootstrap(state.activeGuildId);
+    } catch (err) { showToast(err.message); }
+  }
+
+  async function saveSettings() {
+    try {
+      await callApi('apiSaveSettings', state.activeGuildId, {
+        name_si: document.getElementById('set-nsi').value,
+        name_en: document.getElementById('set-nen').value,
+        morning_cutoff: document.getElementById('set-cut').value,
+      });
+      showToast('Settings saved.'); bootstrap(state.activeGuildId);
+    } catch (err) { showToast(err.message); }
+  }
+
+  window.addEventListener('load', () => bootstrap(state.activeGuildId));
+</script>

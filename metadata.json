@@ -1,0 +1,6 @@
+{
+  "name": "PrefectQR",
+  "description": "Sinhala and English admin-only school student leader QR management and ID card designer with Google Login, photo upload, opaque QR tokens, PNG/PDF/A4 card export, and multi-school isolation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
